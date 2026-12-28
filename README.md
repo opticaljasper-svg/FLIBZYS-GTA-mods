@@ -6,9 +6,9 @@ Mods for GTA VI story mode. Pick one, download the zip, and follow the install s
 
 [![Vice Speedometer](vice-speedometer/thumbnail.png)](vice-speedometer/README.md)
 
-Working gauges and a fully functional odometer for cars, motorcycles, boats, planes and helicopters.
+Working gauges and a fully functional odometer for cars, motorcycles, boats, planes, helicopters, bicycles and more.
 
-**[Download 2.5](vice-speedometer/Vice-Speedometer-2.5.zip?raw=true)** · [About and install steps](vice-speedometer/README.md) · [What's new](vice-speedometer/CHANGELOG.md)
+**[Download 2.6](vice-speedometer/Vice-Speedometer-2.6.zip?raw=true)** · [About and install steps](vice-speedometer/README.md) · [What's new](vice-speedometer/CHANGELOG.md)
 
 ---
 

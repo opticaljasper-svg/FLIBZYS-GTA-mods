@@ -2,13 +2,13 @@
 
 ![Vice Speedometer](thumbnail.png)
 
-**[Download Vice Speedometer 2.5](Vice-Speedometer-2.5.zip?raw=true)** · [What's new](CHANGELOG.md)
+**[Download Vice Speedometer 2.6](Vice-Speedometer-2.6.zip?raw=true)** · [What's new](CHANGELOG.md)
 
-Working gauges and a fully functional odometer for GTA VI story mode. Every vehicle has its own mileage, and it goes up as you drive. Eight styles for cars, motorcycles, boats, planes and helicopters.
+Working gauges and a fully functional odometer for GTA VI story mode. Every vehicle has its own mileage, and it goes up as you drive. Twelve styles for cars, motorcycles, boats, planes, helicopters, bicycles and more.
 
 ## What it does
 
-Vice Speedometer puts a working dashboard on your screen whenever you're in a vehicle. Cars and motorcycles, boats, planes and helicopters all have gauges made for them, and even the rental scooters around the city have their own little display. Pick the styles you like, put them where you want, and go.
+Vice Speedometer puts a working dashboard on your screen whenever you're in a vehicle. Cars and motorcycles, boats, planes and helicopters all have gauges made for them, and even bicycles, kayaks, canoes and the city's rental scooters have their own little display. Pick the styles you like, put them where you want, and go.
 
 ## A fully functional odometer
 
@@ -22,7 +22,7 @@ Every vehicle has its own mileage, and it's saved.
 - **Boats and aircraft count hours,** just like the real ones.
 - Reads in miles or kilometers.
 
-## Eight styles
+## Twelve styles
 
 **For the road**
 - **The Digital Vice:** a modern neon dial
@@ -30,11 +30,17 @@ Every vehicle has its own mileage, and it's saved.
 - **The Watch Vice:** three dials inspired by the Lexus IS300's watch-style gauges, with green digital screens
 - **The Classic Vice:** chrome and walnut, straight out of the late sixties
 
+**For motorcycles**
+- **The Superbike Vice:** a clean, pale digital screen like a modern sport bike
+- **The Street Vice:** a molded dash with green screens and a row of rev lights
+- **The Track Vice:** a white rev counter with a needle, an amber screen and a shift light that comes on before the red line
+
 **For everything else**
 - **The Yacht Vice:** brass and navy instruments with a compass, hull condition and engine hours
 - **The Pilot Vice:** a cockpit with airspeed, altitude, climb, heading and an artificial horizon
 - **The Heli Vice:** a green head-up display with your heading, altitude and engine
 - **The Rental Vice:** the small LED display of a rental scooter, round or wide, with speed and battery. Only on the city's electric scooters
+- **The iFruit Vice:** a small smartwatch-style display with your speed and distance. Only on bicycles, kayaks and canoes
 
 The Digital Vice and The Mechanical Vice also have their own versions for boats, planes and helicopters, with the instruments each one needs.
 
@@ -72,7 +78,7 @@ Version 3.0 is on the way, and it's all about the manufacturers. Different brand
 ## What you need
 
 - GTA VI 1.0.2.1, story mode, offline
-- VODKA, which includes ViceHook and VISE (the only setup it has been tested on)
+- Works on VODKA Continued, which includes ViceHook and VISE (the setup it is tested on)
 - VISE 0.9.8 or newer for the pause menu entry
 - Kerosene is optional. With 0.13.5 or newer, the settings also appear in its menu.
 
@@ -95,14 +101,13 @@ Get into a vehicle and the speedometer appears. To change it, open the pause men
 | **PlayStation** | Hold R3 + d-pad left | D-pad | Cross | Circle |
 | **Xbox** | Hold RS + d-pad left | D-pad | A | B |
 
-Pick styles in the **Styles** tab. Boats, planes and helicopters use your default style until you choose another one there, or The Digital Vice if your default is only for the road. The rental scooters always have their own.
+Pick styles in the **Styles** tab. Boats, planes and helicopters use your default style until you choose another one there, or The Digital Vice if your default is only for the road. The rental scooters, bicycles, kayaks and canoes always have their own.
 
-You can keep driving or walking while the settings are open. With a mouse, you can also drag the speedometer to where you want it (in VODKA, press F6 first to get the pointer).
+You can keep driving or walking while the settings are open. With a mouse, you can also drag the speedometer to where you want it (press F6 first to get the pointer).
 
 ## Good to know
 
 - If the game has no fuel/battery reading for a vehicle, the mod estimates it. Any reading with a ~ is an estimate.
-- Bicycles, canoes and kayaks have no speedometer.
 - After a game update, some readings may be estimated until the mod is updated.
 - If you don't see the speedometer, use borderless window instead of exclusive full screen.
 

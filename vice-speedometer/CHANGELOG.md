@@ -1,3 +1,27 @@
+# Vice Speedometer 2.6 - Patch Notes
+
+**Three gauges made for motorcycles**
+- The Superbike Vice: a clean, pale digital screen like a modern sport bike
+- The Street Vice: a molded dash with green screens and a row of rev lights
+- The Track Vice: a white rev counter with a needle, an amber screen and a round shift light
+- The shift light goes by each bike's own rev limit
+- Working turn signals, neutral, high beam and check engine lights
+- Colors, size, position and background opacity can all be changed, and the revs and fuel can be turned off
+
+**Bicycles, kayaks and canoes**
+- The iFruit Vice: a small smartwatch-style display with your speed and distance
+- MPH or KPH on a bicycle, knots on the water
+
+**To use the motorcycle gauges:** get on a motorcycle, open the settings and pick one in the Styles tab. It stays set for all motorcycles.
+
+**Updating from 2.5 or 2.0:** close the game and replace `vicespeedo.asi` and `vicespeedomenu.asi`. Keep the `Speedometer` folder: it holds your settings and miles.
+
+**Updating from 1.0:** also delete the old `Speedometer.asi`.
+
+**Coming in 3.0:** gauges for different manufacturers, including brands like Grotti, Bravado, Canis, Karin, Annis and more.
+
+---
+
 # Vice Speedometer 2.5 - Patch Notes
 
 **Important:** 2.0 can crash the game when you get into a helicopter. This version fixes it, so please update.
