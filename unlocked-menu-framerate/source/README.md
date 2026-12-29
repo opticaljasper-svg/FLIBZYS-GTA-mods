@@ -1,0 +1,26 @@
+# FLIBZY's Unlocked Menu Framerate 1.0: source code
+
+This is the complete source code of `menuframerate.asi`.
+
+| File | What it does |
+|---|---|
+| `src/plugin.cpp` | Loads the mod, watches whether the pause menu or the map is open |
+| `src/cap.cpp`, `src/cap.h` | Finds VODKA's frame rate limit, raises it while a menu is open, and puts it back |
+| `tests/tests.cpp` | Tests that run without the game |
+
+## Building it
+
+You need Visual Studio 2022 with "Desktop development with C++", CMake 3.21 or newer, and the [ViceHook](https://github.com/0x000NULL/vicehook) SDK (0.27.0 was used for 1.0). From this folder:
+
+```
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DVICEHOOK_SDK="C:/path/to/vicehook-sdk"
+cmake --build build --config Release
+```
+
+The mod ends up in `build/Release/menuframerate.asi`.
+
+## What it does and doesn't do
+
+- It doesn't change any files, and it doesn't use the internet.
+- It only works with game version 1.0.2.1 in story mode. With any other version it changes nothing.
+- It writes a few lines to VODKA's log.

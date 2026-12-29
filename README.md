@@ -16,7 +16,7 @@ Working gauges and a fully functional odometer for cars, motorcycles, boats, pla
 
 Smooth pause menu and map, even with a frame rate limit. Your own limit comes back when you close them. Nothing to set up.
 
-**[Download 1.0](unlocked-menu-framerate/Unlocked-Menu-Framerate-1.0.zip?raw=true)** · [About and install steps](unlocked-menu-framerate/README.md) · [What's new](unlocked-menu-framerate/CHANGELOG.md)
+**[Download 1.0](unlocked-menu-framerate/Unlocked-Menu-Framerate-1.0.zip?raw=true)** · [About and install steps](unlocked-menu-framerate/README.md) · [What's new](unlocked-menu-framerate/CHANGELOG.md) · [Source code](unlocked-menu-framerate/source)
 
 ---
 

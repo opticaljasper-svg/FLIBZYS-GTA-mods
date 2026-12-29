@@ -37,4 +37,8 @@ If you cap your framerate to keep the game steady, the pause menu and the map ar
 - Don't use it together with another mod that changes the menu's frame rate.
 - With a game or VODKA version it doesn't know, it changes nothing. A later VODKA Continued may need an update of this mod.
 
+## Source code
+
+The complete source code is in the [source](source) folder, with how to build it.
+
 Fan-made, for offline story mode only. Not made or approved by Rockstar Games.
