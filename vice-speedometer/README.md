@@ -2,7 +2,7 @@
 
 ![Vice Speedometer](thumbnail.png)
 
-**[Download Vice Speedometer 2.6](Vice-Speedometer-2.6.zip?raw=true)** · [What's new](CHANGELOG.md)
+**[Download 2.6.1](Vice-Speedometer-2.6.1.zip?raw=true)** · [What's new](CHANGELOG.md)
 
 Working gauges and a fully functional odometer for GTA VI story mode. Every vehicle has its own mileage, and it goes up as you drive. Twelve styles for cars, motorcycles, boats, planes, helicopters, bicycles and more.
 
@@ -69,7 +69,7 @@ The Digital Vice and The Mechanical Vice also have their own versions for boats,
 - Choose your own key or button combo to open the settings
 - Works at any resolution, including 4K and ultrawide
 
-It hides by itself in menus, cutscenes, cinematic cameras, mod shops and Pay 'n' Sprays.
+It hides by itself in menus, cutscenes, cinematic cameras, mod shops and Pay 'n' Sprays, while your phone is out, and when a text or a call would be behind it.
 
 ## Coming in 3.0
 
@@ -84,7 +84,7 @@ Version 3.0 is on the way, and it's all about the manufacturers. Different brand
 
 ## How to install
 
-1. Close the game, then download the zip above and unzip it.
+1. Close the game.
 2. Press Windows + R, paste `%LOCALAPPDATA%\VODKA\plugins` and press Enter.
 3. Copy `vicespeedo.asi` and `vicespeedomenu.asi` into that folder. If you had version 1.0, delete the old `Speedometer.asi`, but keep the `Speedometer` folder: it holds your settings and miles.
 4. Start the game and get into a car.
@@ -105,11 +105,21 @@ Pick styles in the **Styles** tab. Boats, planes and helicopters use your defaul
 
 You can keep driving or walking while the settings are open. With a mouse, you can also drag the speedometer to where you want it (press F6 first to get the pointer).
 
+## Updates by itself
+
+From 2.6.1 on, the mod keeps itself up to date. When you start the game, it looks for a newer version on [my GitHub page](https://github.com/opticaljasper-svg/FLIBZYS-GTA-mods). If there is one, the mod downloads it, checks that it really comes from me and puts it in place. You have it the next time you start the game, and your settings stay as they are.
+
+Nothing about you or your game is sent. GitHub sees your IP address, as any website does. Don't want it? Open `FLIBZY updates.ini` in your plugins folder and change `automatic=1` to `automatic=0`. Then the mod never goes online. The version before stays in the `FLIBZY updates` folder with `.previous` at the end of its name: to go back, copy it to the plugins folder without that ending, and turn updates off.
+
 ## Good to know
 
 - If the game has no fuel/battery reading for a vehicle, the mod estimates it. Any reading with a ~ is an estimate.
 - After a game update, some readings may be estimated until the mod is updated.
 - If you don't see the speedometer, use borderless window instead of exclusive full screen.
+
+## Source code
+
+The source code is in the [source](source) folder, with how to build it.
 
 ## Credits
 

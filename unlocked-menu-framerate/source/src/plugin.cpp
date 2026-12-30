@@ -1,16 +1,19 @@
 // FLIBZY's Unlocked Menu Framerate: no FPS cap while the pause menu or the map is open. Story mode, build 1.0.2.1 only.
-// No menu and no settings, as the user wishes: it works while it is installed.
+// No menu and no settings: it works while it is installed.
 // The game holds the scripts in its menus, so a thread of the mod's own looks and changes the cap, with VODKA's own function (see cap.h).
 #include <atomic>
 #include <cstdio>
 #include <utility>
+#include <vector>
 
 #include "main.h"
+#include "toast.h"
 #include "cap.h"
+#include "updater.h"
 
 #include <tlhelp32.h>
 
-#define MOD_VERSION "1.0"
+#define MOD_VERSION "1.1"
 
 namespace mf {
 namespace {
@@ -74,26 +77,121 @@ uint32_t others() {
 }
 
 // ---------- VODKA: its cap ----------
-uintptr_t g_set = 0, g_state0 = 0;
-bool findCap() {
-    const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-    const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
-    const auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
-    const IMAGE_SECTION_HEADER* s = IMAGE_FIRST_SECTION(nt);
-    const IMAGE_SECTION_HEADER *code = nullptr, *data = nullptr;
-    for (int i = 0; i < nt->FileHeader.NumberOfSections; i++) {
-        if (!memcmp(s[i].Name, ".text", 6)) code = &s[i];
-        if (!memcmp(s[i].Name, ".data", 6)) data = &s[i];
+// Legacy: a state and two functions of VODKA's program. Native: one number in a library beside it, asked again for every frame
+uintptr_t g_set = 0, g_giveBack = 0, g_state0 = 0, g_most = 0;
+struct Module {
+    uintptr_t code = 0, data = 0;
+    size_t codeSize = 0, dataSize = 0;
+    const RUNTIME_FUNCTION* list = nullptr;  // where each function starts, by Windows' own list
+    size_t count = 0;
+    uintptr_t base = 0;
+};
+bool look(uintptr_t base, Module& m) {
+    IMAGE_DOS_HEADER dos;
+    IMAGE_NT_HEADERS64 nt;
+    if (!get(base, dos) || dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew < 0 || dos.e_lfanew > 0x1000 || !get(base + dos.e_lfanew, nt) || nt.Signature != IMAGE_NT_SIGNATURE) return false;
+    const uintptr_t sections = base + dos.e_lfanew + offsetof(IMAGE_NT_HEADERS64, OptionalHeader) + nt.FileHeader.SizeOfOptionalHeader;
+    m = {};
+    m.base = base;
+    for (int i = 0; i < nt.FileHeader.NumberOfSections; i++) {
+        IMAGE_SECTION_HEADER s;
+        if (!get(sections + i * sizeof s, s)) return false;
+        if (!memcmp(s.Name, ".text", 6)) m.code = base + s.VirtualAddress, m.codeSize = s.Misc.VirtualSize;
+        if (!memcmp(s.Name, ".data", 6)) m.data = base + s.VirtualAddress, m.dataSize = s.Misc.VirtualSize;
     }
+    const IMAGE_DATA_DIRECTORY& list = nt.OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXCEPTION];
+    if (list.VirtualAddress) m.list = reinterpret_cast<const RUNTIME_FUNCTION*>(base + list.VirtualAddress), m.count = list.Size / sizeof(RUNTIME_FUNCTION);
+    return m.code && m.data;
+}
+bool inData(const Module& m, uintptr_t at, size_t size) { return at >= m.data && size <= m.dataSize && at - m.data <= m.dataSize - size; }
+bool legacyIn(const Module& m) {
+    const auto bytes = reinterpret_cast<const uint8_t*>(m.code);
+    const uintptr_t first = m.code - m.base;
     Found f;
-    if (!code || !data || !search(reinterpret_cast<const uint8_t*>(base + code->VirtualAddress), code->Misc.VirtualSize, f)) return false;
-    const uintptr_t state = code->VirtualAddress + f.state;
-    if (state < data->VirtualAddress || state + 0x200 > static_cast<uintptr_t>(data->VirtualAddress) + data->Misc.VirtualSize) return false;
-    g_set = base + code->VirtualAddress + f.function, g_state0 = base + state;
+    if (!search(bytes, m.codeSize, f)) {
+        // Another VODKA: by what the two functions do
+        std::vector<Function> all;
+        for (size_t i = 0; i < m.count; i++)
+            if (m.list[i].BeginAddress >= first && m.list[i].EndAddress >= first) all.push_back({static_cast<uint32_t>(m.list[i].BeginAddress - first), static_cast<uint32_t>(m.list[i].EndAddress - first)});
+        if (!searchByWork(bytes, m.codeSize, all.data(), all.size(), f)) return false;
+        say("a VODKA it hasn't seen: its frame rate limit was found all the same");
+    }
+    if (!inData(m, m.code + f.state, 0x200)) return false;
+    g_set = m.code + f.function, g_giveBack = m.code + f.giveBack, g_state0 = m.code + f.state;
     return true;
 }
-bool readCap(Cap& c) { return get(g_state0, c.mine) && get(g_state0 + 4, c.fps) && get(g_state0 + 0x150, c.s) && get(g_state0 + 0x158, c.ns); }
+bool nativeIn(const Module& m) {
+    size_t most = 0;
+    MEMORY_BASIC_INFORMATION page = {};
+    if (!searchNative(reinterpret_cast<const uint8_t*>(m.code), m.codeSize, most) || !inData(m, m.code + most, 4)) return false;
+    if (!VirtualQuery(reinterpret_cast<const void*>(m.code + most), &page, sizeof page) || page.State != MEM_COMMIT || ((page.Protect & 0xFF) != PAGE_READWRITE && (page.Protect & 0xFF) != PAGE_WRITECOPY) || (page.Protect & PAGE_GUARD)) return false;  // WRITECOPY: nobody has written there yet
+    g_most = m.code + most;
+    say("VODKA's Native renderer");
+    return true;
+}
+bool keep(const Module& m) {  // loaded as long as the game runs
+    HMODULE same = nullptr;
+    return GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<LPCWSTR>(m.code), &same) != 0;
+}
+bool capIn(const Module& m) {  // some module's code may not be readable everywhere
+    __try {
+        return (legacyIn(m) || nativeIn(m)) && keep(m);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool findCap() {
+    Module m;
+    const HMODULE known[] = {GetModuleHandleW(nullptr), GetModuleHandleW(L"hustler_game.dll")};
+    for (const HMODULE h : known) if (h && reinterpret_cast<uintptr_t>(h) != g_game && look(reinterpret_cast<uintptr_t>(h), m) && capIn(m)) return true;
+    // Under another name: what isn't the game's nor Windows' own
+    std::vector<uintptr_t> all;
+    wchar_t windows[MAX_PATH] = L"";
+    const UINT length = GetWindowsDirectoryW(windows, MAX_PATH);
+    HANDLE list = INVALID_HANDLE_VALUE;  // Windows refuses now and then
+    for (int i = 0; i < 20 && list == INVALID_HANDLE_VALUE; i++) list = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE, GetCurrentProcessId());
+    if (list == INVALID_HANDLE_VALUE) return false;
+    MODULEENTRY32W e = {};
+    e.dwSize = sizeof e;
+    for (BOOL more = Module32FirstW(list, &e); more; more = Module32NextW(list, &e)) {
+        const auto base = reinterpret_cast<uintptr_t>(e.modBaseAddr);
+        if (base != g_game && e.hModule != known[0] && e.hModule != known[1] && e.modBaseSize > 0x200000 && e.modBaseSize < 0x8000000 && !(length && length < MAX_PATH && !_wcsnicmp(e.szExePath, windows, length))) all.push_back(base);
+    }
+    CloseHandle(list);
+    for (const uintptr_t base : all) {
+        if (look(base, m) && capIn(m)) return true;
+        scriptWait(0);  // a frame between them
+    }
+    return false;
+}
+uint32_t g_seen = 0;  // Native: what the number was when it was read last
+bool readCap(Cap& c) {
+    if (g_most) {
+        uint32_t fps = 0;
+        if (!get(g_most, fps)) return false;
+        g_seen = fps;
+        c = {fps ? 1u : 0u, fps, 0, fps ? (1000000000 + fps / 2) / fps : 0, 0};  // 0: as the screen likes (Sync), nothing to lift
+        return true;
+    }
+    uint64_t s = 0;
+    uint32_t ns = 0;
+    if (!get(g_state0, c.mine) || !get(g_state0 + 4, c.fps) || !get(g_state0 + 0x150, c.s) || !get(g_state0 + 0x158, c.ns) || !get(g_state0 + 0x48, s) || !get(g_state0 + 0x50, ns)) return false;
+    c.own = c.mine || ns == 0xFFFFFFFF ? 0 : rateOf(s, ns);
+    return true;
+}
+bool writeMost(uint32_t fps) {
+    __try {
+        InterlockedCompareExchange(reinterpret_cast<volatile LONG*>(g_most), static_cast<LONG>(fps), static_cast<LONG>(g_seen));  // chosen in F10 this very moment: that stays
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
+bool giveBack(uint32_t fps) {
+    if (g_most) return writeMost(fps);
+    __try {
+        reinterpret_cast<void (*)(uint32_t, uint32_t)>(g_giveBack)(1, fps);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
 bool setCap(uint32_t fps) {
+    if (g_most) return writeMost(fps);
     __try {
         reinterpret_cast<void (*)(uint32_t)>(g_set)(fps);
         return true;
@@ -111,9 +209,11 @@ uint32_t screenRate() {
     return EnumDisplaySettingsW(ours ? on.szDevice : nullptr, ENUM_CURRENT_SETTINGS, &mode) ? mode.dmDisplayFrequency : 60;
 }
 
+std::atomic<const char*> g_trouble{nullptr};  // what the thread found wrong, said by the script
+
 void watch() {
     Raiser r;
-    r.read = readCap, r.set = setCap;
+    r.read = readCap, r.set = setCap, r.giveBack = giveBack;
     Clock clock;
     clock.read = readStep, clock.write = writeStep;
     bool toldClock = false;
@@ -135,7 +235,7 @@ void watch() {
         const uint32_t before = r.before(), raised = r.raisedTo();
         char text[200] = "";
         const bool ready = clock.ready();  // without it the map would move too fast: then nothing is raised
-        if (menu && !ready && !std::exchange(toldClock, true)) say("the game's clock isn't as expected: the cap stays");
+        if (menu && !ready && !std::exchange(toldClock, true)) say("the game's clock isn't as expected: the cap stays"), g_trouble = "The game's clock isn't as expected, so the menu keeps its frame rate limit.";
         const Raiser::Event event = r.step(menu, going && ready, rate);
         if (event == Raiser::Raised) clock.raise(r.raisedTo());
         else if (r.before()) clock.keep();
@@ -147,7 +247,7 @@ void watch() {
             case Raiser::Raised: snprintf(text, sizeof text, "menu open: cap %u -> %u (screen %u)", r.before(), r.raisedTo(), rate); break;
             case Raiser::PutBack: snprintf(text, sizeof text, "cap back: %u -> %u", raised, before); break;
             case Raiser::TheirsNow: snprintf(text, sizeof text, "the cap was changed in F10 meanwhile: left alone"); break;
-            case Raiser::Broken: snprintf(text, sizeof text, "the cap couldn't be read or changed: the mod stops until the next start"); break;
+            case Raiser::Broken: snprintf(text, sizeof text, "the cap couldn't be read or changed: the mod stops until the next start"), g_trouble = "The frame rate limit couldn't be changed, so it is off until you restart the game."; break;
             case Raiser::Nothing: break;
         }
         if (*text) say(text);
@@ -156,10 +256,10 @@ void watch() {
             Cap c;
             float step = 0;
             readStep(step);
-            if (readCap(c)) snprintf(text, sizeof text, "now: cap %u, %.2f ms a frame, the game's clock %.2f ms", c.fps, static_cast<double>(c.s) * 1000 + c.ns / 1e6, step * 1000.0), say(text);
+            if (readCap(c)) snprintf(text, sizeof text, "now: cap %u, %.2f ms a frame, the game's clock %.2f ms", c.mine ? c.fps : c.own, static_cast<double>(c.s) * 1000 + c.ns / 1e6, step * 1000.0), say(text);
         }
     }
-    if (r.before()) setCap(r.before());  // never readable: back all the same
+    r.lastTry();  // never readable: back all the same
     for (int i = 0; i < 10 && clock.raised(); i++) {
         if (i) Sleep(5);
         clock.back();
@@ -187,9 +287,13 @@ void main() {
     char text[200];
     if (why) snprintf(text, sizeof text, "loaded " MOD_VERSION ", but %s: it changes nothing", why);
     else if (c.mine) snprintf(text, sizeof text, "loaded " MOD_VERSION ", ready: cap %u", c.fps);
-    else snprintf(text, sizeof text, "loaded " MOD_VERSION ", ready, but F10 has no frame rate limit chosen: choose one there");
+    else if (c.own) snprintf(text, sizeof text, "loaded " MOD_VERSION ", ready: the game's own cap, %u", c.own);
+    else snprintf(text, sizeof text, "loaded " MOD_VERSION ", ready: no frame rate limit in F10, nothing to lift for now");
     say(text);
-    for (;;) scriptWait(1000);  // all else is on its own thread
+    snprintf(text, sizeof text, "It can't work here: %s.", why ? why : "");
+    toast::loaded(MOD_VERSION, why ? text : nullptr);
+    for (;; scriptWait(1000))  // all else is on its own thread
+        if (const char* trouble = g_trouble.exchange(nullptr)) toast::loaded(MOD_VERSION, trouble);
 }
 // Before a reload, on the script thread: only tells the thread, which puts the cap back
 void leave() {
@@ -206,6 +310,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID exiting) {
         mf::g_module = module;
         DisableThreadLibraryCalls(module);
         scriptRegister(module, mf::main);
+        updater::attach(module, {"menuframerate", "Unlocked Menu Framerate", MOD_VERSION});
         unloadHandlerRegister(module, mf::leave);
     } else if (reason == DLL_PROCESS_DETACH && !exiting) {
         scriptUnregister(module);

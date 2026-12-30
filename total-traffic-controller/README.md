@@ -2,7 +2,7 @@
 
 ![FLIBZY's Total Traffic Controller](thumbnail.png)
 
-**[Download 1.0](Total-Traffic-Controller-1.0.zip?raw=true)** · [What's new](CHANGELOG.md)
+**[Download 1.0.1](Total-Traffic-Controller-1.0.1.zip?raw=true)** · [What's new](CHANGELOG.md)
 
 You decide what drives around in GTA VI story mode: how busy the roads are, how much there is of each kind of vehicle, and how often you see 39 extra vehicles that the game never puts in traffic by itself.
 
@@ -42,6 +42,12 @@ Open the pause menu and go to **VISE Plugins > FLIBZY's Total Traffic Controller
 | **Xbox** | Hold RS + d-pad right | D-pad | A | B |
 
 You can choose other keys or buttons in the **Controls** tab. In **Test** you can park the extra vehicles in front of you, and some special ones that never come in traffic, see only the added ones, or turn on Nothin' but Patriots.
+
+## Updates by itself
+
+From 1.0.1 on, the mod keeps itself up to date. When you start the game, it looks for a newer version on [my GitHub page](https://github.com/opticaljasper-svg/FLIBZYS-GTA-mods). If there is one, the mod downloads it, checks that it really comes from me and puts it in place. You have it the next time you start the game, and your settings stay as they are.
+
+Nothing about you or your game is sent. GitHub sees your IP address, as any website does. Don't want it? Open `FLIBZY updates.ini` in your plugins folder and change `automatic=1` to `automatic=0`. Then the mod never goes online. The version before stays in the `FLIBZY updates` folder with `.previous` at the end of its name: to go back, copy it to the plugins folder without that ending, and turn updates off.
 
 ## Good to know
 

@@ -17,6 +17,12 @@ set_target_properties(MenuFramerate PROPERTIES OUTPUT_NAME menuframerate SUFFIX 
 target_include_directories(MenuFramerate PRIVATE src "${VICEHOOK_SDK}/inc")
 target_link_libraries(MenuFramerate PRIVATE "${VICEHOOK_SDK}/lib/ViceHook.lib")
 
+# Keeps the mod up to date
+target_sources(MenuFramerate PRIVATE updater/updater.cpp updater/live.cpp updater/toast.cpp)
+target_include_directories(MenuFramerate PRIVATE updater)
+target_link_libraries(MenuFramerate PRIVATE bcrypt)
+target_compile_definitions(MenuFramerate PRIVATE TOAST_NO_NATIVES)  # it calls none of the game's functions
+
 # The raising and putting back, against a pretend cap
 add_executable(MenuFramerateTests tests/tests.cpp src/cap.cpp)
 target_include_directories(MenuFramerateTests PRIVATE src)

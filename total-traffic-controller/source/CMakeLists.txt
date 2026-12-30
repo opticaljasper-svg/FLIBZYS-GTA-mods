@@ -18,6 +18,11 @@ add_library(TotalTraffic SHARED src/groups.cpp src/plugin.cpp src/panel.cpp src/
 set_target_properties(TotalTraffic PROPERTIES OUTPUT_NAME totaltrafficcontroller SUFFIX ".asi")
 target_link_libraries(TotalTraffic PRIVATE "${VICEHOOK_SDK}/lib/ViceHook.lib" user32 gdi32 d2d1 dwrite hid setupapi)
 
+# Keeps the mod up to date
+target_sources(TotalTraffic PRIVATE updater/updater.cpp updater/live.cpp updater/toast.cpp)
+target_include_directories(TotalTraffic PRIVATE updater)
+target_link_libraries(TotalTraffic PRIVATE bcrypt)
+
 # The row in the game's pause menu (VISE 0.9.8 and newer): a file apart, not needed by the rest.
 add_library(TotalTrafficMenu SHARED pause/entry.cpp pause/abi.cpp)
 target_include_directories(TotalTrafficMenu SYSTEM PRIVATE "${VICEHOOK_SDK}/compat/vise")
@@ -32,7 +37,7 @@ add_executable(TotalTrafficMenuTests tests/menu.cpp)
 target_link_libraries(TotalTrafficMenuTests PRIVATE user32)
 
 foreach(t TotalTraffic TotalTrafficTests)
-  target_include_directories(${t} PRIVATE src "${VICEHOOK_SDK}/inc" "${KEROSENE_ADDON}")
+  target_include_directories(${t} PRIVATE src "${VICEHOOK_SDK}/inc" "${KEROSENE_ADDON}" updater)
 endforeach()
 foreach(t TotalTraffic TotalTrafficMenu TotalTrafficTests TotalTrafficMenuTests)
   target_compile_definitions(${t} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)

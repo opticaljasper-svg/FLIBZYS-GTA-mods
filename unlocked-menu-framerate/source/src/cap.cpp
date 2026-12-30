@@ -1,5 +1,6 @@
 #include "cap.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace mf {
@@ -14,6 +15,17 @@ constexpr int kBytes[] = {
 };
 constexpr size_t kCount = sizeof kBytes / sizeof *kBytes;
 constexpr size_t kInUse = 33, kState = 58;  // where the two instructions with the addresses start
+// 0xF6D190 in the same one: the same work, but for the game's own cap
+constexpr int kBack[] = {
+    0x55, 0x41, 0x56, 0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x40, 0x48, 0x8D, 0x6C, 0x24, 0x40, 0x48, 0xC7, 0x45, 0xF8, 0xFE, 0xFF, 0xFF, 0xFF, 0x89, 0xD6, 0x89, 0xCF,  // esi: fps, edi: there is one
+    0xE8, -1, -1, -1, -1, 0x24, 0x01, 0x88, 0x45, 0xF7,
+    0x44, 0x8B, 0x35, -1, -1, -1, -1, 0x48, 0x8B, 0x1D, -1, -1, -1, -1, 0x48, 0x8B, 0x05, -1, -1, -1, -1, 0x48, 0x89, 0x44, 0x24, 0x28, 0x89, 0x74, 0x24, 0x20,
+    0x48, 0x8D, 0x0D, -1, -1, -1, -1, 0x31, 0xD2, 0x41, 0x89, 0xF9, 0xE8, -1, -1, -1, -1, 0x90,  // set(state, 0, -, there is one, fps)
+    0x83, 0x3D, -1, -1, -1, -1, 0xFF,
+};
+constexpr size_t kBackInUse = 37, kBackState = 67;
+static_assert(sizeof kBack / sizeof *kBack == 92 && kBytes[0] == kBack[0]);
+static_assert(kBack[kBackInUse] == 0x44 && kBack[kBackInUse + 2] == 0x35 && kBack[kBackState] == 0x48 && kBack[kBackState + 2] == 0x0D);
 int32_t far4(const uint8_t* at) {
     int32_t v;
     memcpy(&v, at, 4);
@@ -22,28 +34,148 @@ int32_t far4(const uint8_t* at) {
 static_assert(kBytes[kInUse] == 0x8B && kBytes[kInUse + 1] == 0x1D && kBytes[kState] == 0x48 && kBytes[kState + 2] == 0x0D);
 }  // namespace
 
+namespace {
+template <size_t N>
+bool sameBytes(const uint8_t* at, const int (&bytes)[N]) {
+    size_t k = 0;
+    while (k < N && (bytes[k] < 0 || at[k] == bytes[k])) k++;
+    return k == N;
+}
+// The address an instruction points to, from the start of the code
+size_t pointsTo(const uint8_t* code, size_t instruction, size_t length, size_t numberAt) {
+    return instruction + length + static_cast<size_t>(static_cast<ptrdiff_t>(far4(code + instruction + numberAt)));
+}
+}  // namespace
+
 bool search(const uint8_t* code, size_t size, Found& out) {
-    int found = 0;
+    int found = 0, foundBack = 0;
+    size_t stateBack = 0;
     for (size_t i = 0; size >= kCount && i <= size - kCount; i++) {
         const void* next = memchr(code + i, kBytes[0], size - kCount - i + 1);
         if (!next) break;
         i = static_cast<size_t>(static_cast<const uint8_t*>(next) - code);
-        size_t k = 1;
-        while (k < kCount && (kBytes[k] < 0 || code[i + k] == kBytes[k])) k++;
-        if (k < kCount) continue;
-        out.function = i;
-        out.state = i + kState + 7 + static_cast<size_t>(static_cast<ptrdiff_t>(far4(code + i + kState + 3)));
-        // The other address is the state's +0x168: so it is laid out as known
-        const size_t inUse = i + kInUse + 6 + static_cast<size_t>(static_cast<ptrdiff_t>(far4(code + i + kInUse + 2)));
-        if (inUse != out.state + 0x168) return false;
-        if (++found > 1) return false;
+        if (sameBytes(code + i, kBytes)) {
+            out.function = i, out.state = pointsTo(code, i + kState, 7, 3);
+            // The other address is the state's +0x168: so it is laid out as known
+            if (pointsTo(code, i + kInUse, 6, 2) != out.state + 0x168 || ++found > 1) return false;
+        } else if (sameBytes(code + i, kBack)) {
+            out.giveBack = i, stateBack = pointsTo(code, i + kBackState, 7, 3);
+            if (pointsTo(code, i + kBackInUse, 7, 3) != stateBack + 0x168 || ++foundBack > 1) return false;
+        }
     }
-    return found == 1;
+    return found == 1 && foundBack == 1 && stateBack == out.state;
+}
+
+namespace {
+// mov TO, REGISTER (32 bits; LLVM's way of writing it). The register, or -1
+int movedTo(const uint8_t* at, int to) {
+    if ((at[0] != 0x41 && at[0] != 0x45) || at[1] != 0x89 || (at[2] & 0xC7) != (0xC0 | (to - 8))) return -1;  // TO: r8 or r9
+    return ((at[2] >> 3) & 7) + (at[0] == 0x45 ? 8 : 0);
+}
+// Whether the function keeps its argument FROM (1: ecx, 2: edx) in KEPT, near its start
+bool keeps(const uint8_t* code, size_t begin, size_t before, int from, int kept) {
+    const uint8_t modrm = static_cast<uint8_t>(0xC0 | (from << 3) | (kept & 7));
+    for (size_t i = begin; i + 3 <= before && i < begin + 64; i++)
+        if (code[i] == 0x89 && code[i + 1] == modrm && (i > begin && code[i - 1] == 0x41) == (kept >= 8)) return true;
+    return false;
+}
+// Whether something between the two points to TARGET
+bool pointed(const uint8_t* code, size_t begin, size_t end, size_t target) {
+    for (size_t i = begin; i + 4 <= end; i++)
+        if (i + 4 + static_cast<size_t>(static_cast<ptrdiff_t>(far4(code + i))) == target) return true;
+    return false;
+}
+struct Setter { size_t begin, state, call; };
+// lea rcx, [state], and the other arguments in any order, and the call. 1: set(state, 1, fps, 0), 2: set(state, 0, -, there is one, fps), 0: neither
+int setterAt(const uint8_t* code, size_t begin, size_t end, size_t lea, Setter& out) {
+    size_t at = lea + 7;
+    bool one = false, none = false, noFourth = false;
+    int fps = -1, is = -1;
+    for (int k = 0; k < 4 && at + 5 <= end; k++) {
+        const uint8_t* const c = code + at;
+        if (c[0] == 0xE8) {
+            out = {begin, pointsTo(code, lea, 7, 3), pointsTo(code, at, 5, 1)};
+            if (!pointed(code, begin, lea, out.state + 0x168)) return 0;  // so it is laid out as known
+            if (one && noFourth && fps >= 0 && is < 0) return keeps(code, begin, lea, 1, fps) ? 1 : 0;
+            if (!none || is < 0 || fps >= 0 || !keeps(code, begin, lea, 1, is)) return 0;
+            for (size_t i = begin; i + 4 <= lea; i++)  // mov [rsp + 0x20], fps
+                if (code[i] == 0x89 && (code[i + 1] & 0xC7) == 0x44 && code[i + 2] == 0x24 && code[i + 3] == 0x20 &&
+                    keeps(code, begin, i, 2, ((code[i + 1] >> 3) & 7) + (i > begin && code[i - 1] == 0x44 ? 8 : 0))) return 2;
+            return 0;
+        }
+        if (c[0] == 0xBA && far4(c + 1) == 1) one = true, at += 5;
+        else if (c[0] == 0x31 && c[1] == 0xD2) none = true, at += 2;
+        else if (c[0] == 0x45 && c[1] == 0x31 && c[2] == 0xC9) noFourth = true, at += 3;
+        else if (movedTo(c, 8) >= 0) fps = movedTo(c, 8), at += 3;
+        else if (movedTo(c, 9) >= 0) is = movedTo(c, 9), at += 3;
+        else return 0;
+    }
+    return 0;
+}
+}  // namespace
+
+bool searchByWork(const uint8_t* code, size_t size, const Function* functions, size_t count, Found& out) {
+    constexpr size_t kMany = 16;
+    Setter sets[kMany], backs[kMany];
+    size_t nSets = 0, nBacks = 0;
+    for (size_t f = 0; f < count; f++) {
+        const size_t begin = functions[f].begin, end = functions[f].end;
+        if (begin >= end || end > size || end - begin < 40) continue;
+        const uint8_t first = code[begin];
+        if (first != 0x41 && first != 0x48 && first != 0x89 && (first < 0x50 || first > 0x57)) continue;
+        for (size_t i = begin; i + 12 <= end && i < begin + 200; i++) {
+            if (code[i] != 0x48 || code[i + 1] != 0x8D || code[i + 2] != 0x0D) continue;
+            Setter s;
+            const int what = setterAt(code, begin, end, i, s);
+            if (what && (what == 1 ? nSets : nBacks) == kMany) return false;
+            if (what == 1) sets[nSets++] = s;
+            if (what == 2) backs[nBacks++] = s;
+        }
+    }
+    int pairs = 0;
+    for (size_t a = 0; a < nSets; a++)
+        for (size_t b = 0; b < nBacks; b++)
+            if (sets[a].state == backs[b].state && sets[a].call == backs[b].call) out.function = sets[a].begin, out.giveBack = backs[b].begin, out.state = sets[a].state, pairs++;
+    return pairs == 1;
+}
+
+bool searchNative(const uint8_t* code, size_t size, size_t& most) {
+    constexpr int kAsk[] = {0x8B, 0x15, -1, -1, -1, -1, 0x31, 0xC0, 0x85, 0xD2, 0x0F, 0x95, 0xC0, 0xC3};  // mov edx, [most]; xor eax, eax; test edx, edx; setne al; ret
+    constexpr int kAsk2[] = {0x31, 0xC0, 0x8B, 0x15, -1, -1, -1, -1, 0x85, 0xD2, 0x0F, 0x95, 0xC0, 0xC3};
+    constexpr size_t kLength = sizeof kAsk / sizeof *kAsk, kNear = 512;
+    constexpr uint8_t kSixtieth[] = {0x78, 0x51, 0xFE, 0x00};  // 16667000 ns
+    int found = 0;
+    size_t last = 0;
+    for (size_t at = 0; size >= 4 && at <= size - 4; at++) {
+        const void* next = memchr(code + at, kSixtieth[0], size - 3 - at);
+        if (!next) break;
+        at = static_cast<size_t>(static_cast<const uint8_t*>(next) - code);
+        if (memcmp(code + at, kSixtieth, 4)) continue;
+        for (size_t i = std::max(last, at > kNear ? at - kNear : 0); i + 7 <= size && i < at + kNear; i++) {
+            last = i + 1;  // each place once
+            if ((code[i] != 0x48 && code[i] != 0x4C) || code[i + 1] != 0x8D || (code[i + 2] & 0xC7) != 0x05) continue;  // lea
+            const size_t f = pointsTo(code, i, 7, 3);
+            if (f >= size || size - f < kLength) continue;
+            const size_t mov = sameBytes(code + f, kAsk) ? f : sameBytes(code + f, kAsk2) ? f + 2 : 0;
+            if (!mov) continue;
+            const size_t there = pointsTo(code, mov, 6, 2);
+            if (found && there != most) return false;
+            most = there, found = 1;
+        }
+    }
+    return found && !(most & 3);
+}
+
+uint32_t rateOf(uint64_t s, uint32_t ns) {
+    if (s > 1 || ns >= 1000000000) return 0;
+    const uint64_t all = s * 1000000000 + ns;
+    const uint64_t fps = all ? (1000000000 + all / 2) / all : 0;
+    return fps <= 1000 ? static_cast<uint32_t>(fps) : 0;
 }
 
 bool sensible(const Cap& c) {
     if (c.mine > 1 || (c.mine && (c.fps < 1 || c.fps > 1000)) || c.s > 1 || c.ns >= 1000000000) return false;
-    if (!c.mine) return true;
+    if (!c.mine) return c.own <= 1000;
     const uint64_t us = (1000000ull + c.fps / 2) / c.fps, now = c.s * 1000000 + c.ns / 1000;
     return now >= us - 1 && (now <= us + 1 || now <= 100000);
 }
@@ -63,7 +195,7 @@ Raiser::Event Raiser::step(bool menu, bool wanted, uint32_t refresh) {
     if (!read(now) || (!m_before && !sensible(now))) {
         // Read while VODKA was writing it: once more next time
         if (++m_bad < 40) return Nothing;
-        if (m_before) set(m_before);
+        lastTry();
         return m_before = m_ours = 0, m_broken = true, Broken;
     }
     m_bad = 0;
@@ -71,14 +203,15 @@ Raiser::Event Raiser::step(bool menu, bool wanted, uint32_t refresh) {
         // Only the number tells whose it is. The time doesn't: the game may have asked for its own meanwhile, and the cap has to go back all the same
         if (now.mine != 1 || now.fps != m_ours) return m_before = m_ours = 0, m_left = menu, TheirsNow;  // chosen in F10 meanwhile
         if (menu && wanted) return Nothing;
-        const bool done = set(m_before);
+        const bool done = putBack();
         m_before = m_ours = 0;
         return done ? PutBack : (m_broken = true, Broken);
     }
     const uint32_t up = target(refresh);
-    if (!now.mine || now.fps >= up) return Nothing;  // the game's own cap: there is no number to give back
+    const uint32_t from = now.mine ? now.fps : now.own;
+    if (!from || from >= up) return Nothing;
     if (!set(up)) return m_broken = true, Broken;
-    return m_before = now.fps, m_ours = up, Raised;
+    return m_own = !now.mine, m_before = from, m_ours = up, Raised;
 }
 
 namespace {

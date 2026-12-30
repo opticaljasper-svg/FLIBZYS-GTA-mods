@@ -1,3 +1,12 @@
+# FLIBZY's Total Traffic Controller 1.0.1 - Patch Notes
+
+- Keeps itself up to date from now on: a newer version installs itself, and you have it the next time you start the game. You can turn that off
+- Tells you on the screen that it loaded each time you start the game, or what is wrong
+
+**Updating from 1.0:** close the game and replace `totaltrafficcontroller.asi` and `totaltrafficcontrollermenu.asi`. That's the last time you have to do it by hand, and your settings stay.
+
+---
+
 # FLIBZY's Total Traffic Controller 1.0 - Patch Notes
 
 **First release**

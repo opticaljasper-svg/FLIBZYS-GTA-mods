@@ -1,3 +1,14 @@
+# FLIBZY's Unlocked Menu Framerate 1.1 - Patch Notes
+
+- Works with both renderers of VODKA Continued: Legacy and the new Native
+- Finds VODKA's frame rate limit by itself in most newer VODKA versions, so an update of VODKA shouldn't stop it
+- Keeps itself up to date from now on: a newer version installs itself, and you have it the next time you start the game. You can turn that off
+- Tells you on the screen that it loaded each time you start the game, or what is wrong
+
+**Updating from 1.0:** close the game and replace `menuframerate.asi`. That's the last time you have to do it by hand.
+
+---
+
 # FLIBZY's Unlocked Menu Framerate 1.0 - Patch Notes
 
 **First release**

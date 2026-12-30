@@ -1,3 +1,18 @@
+# Vice Speedometer 2.6.1 - Patch Notes
+
+- Keeps itself up to date from now on: a newer version installs itself, and you have it the next time you start the game. You can turn that off
+- Tells you on the screen that it loaded each time you start the game, or what is wrong
+- Much lighter: the speedometer takes about a quarter of the time per frame it did
+- Hides by itself while your phone is out, or when a text or a call would be behind it
+- Its messages on the screen are now small cards at the left, the same in all of FLIBZY's mods
+- No more mileage on bicycles, kayaks and canoes: The iFruit Vice only counts your trip
+
+**Updating from 2.6, 2.5 or 2.0:** close the game and replace `vicespeedo.asi` and `vicespeedomenu.asi`. That's the last time you have to do it by hand. Keep the `Speedometer` folder: it holds your settings and miles.
+
+**Updating from 1.0:** also delete the old `Speedometer.asi`.
+
+---
+
 # Vice Speedometer 2.6 - Patch Notes
 
 **Three gauges made for motorcycles**

@@ -5,11 +5,21 @@
 
 namespace mf {
 
-struct Cap { uint32_t mine = 0, fps = 0; uint64_t s = 0; uint32_t ns = 0; };  // MINE: 1: the player's setting, 0: the game's own. S, NS: the time for a frame in use
+struct Cap { uint32_t mine = 0, fps = 0; uint64_t s = 0; uint32_t ns = 0; uint32_t own = 0; };
+// MINE: 1: the player's setting, 0: the game's own ("default" in F10). S, NS: the time for a frame in use. OWN: with MINE 0, the game's own cap; 0: none
+uint32_t rateOf(uint64_t s, uint32_t ns);  // the frames a second a time stands for; 0: none
 
-// VODKA's own function for it, by its bytes: it has to be there exactly once. FALSE: not this VODKA.
-struct Found { size_t function = 0, state = 0; };  // from the start of CODE; the state may lie far outside it
+// VODKA's own two functions for it, by their bytes: each has to be there exactly once. FALSE: not this VODKA.
+// FUNCTION: the player's cap, (fps). GIVEBACK: the game's own again, (there is one, fps)
+struct Found { size_t function = 0, state = 0, giveBack = 0; };  // from the start of CODE; the state may lie far outside it
 bool search(const uint8_t* code, size_t size, Found& out);
+// In a VODKA whose bytes are others: by what the two do with their arguments, whatever registers and order the compiler took. FUNCTIONS: where each one of the
+// program starts and ends, from the start of CODE, in order. The same care: exactly one pair, with the same state and the same call
+struct Function { uint32_t begin, end; };
+bool searchByWork(const uint8_t* code, size_t size, const Function* functions, size_t count, Found& out);
+// VODKA's other renderer, Native: there the player's cap is one number, asked again for every frame. Read by a function of its own, (is there one, how many), whose
+// address goes to the frame clock next to the length of a sixtieth of a second. MOST: where the number is, from the start of CODE. FALSE: not there exactly once
+bool searchNative(const uint8_t* code, size_t size, size_t& most);
 // Whether the numbers there are what they should be for that function. The time may be longer than the cap asks for: the game can ask for 1/30 s itself, and
 // then the longer one counts (0xCC7BD0)
 bool sensible(const Cap& c);
@@ -20,16 +30,20 @@ uint32_t target(uint32_t refresh);
 class Raiser {
 public:
     bool (*read)(Cap& out) = nullptr;
-    bool (*set)(uint32_t fps) = nullptr;  // FALSE: it failed, never asked again
+    bool (*set)(uint32_t fps) = nullptr;       // FALSE: it failed, never asked again
+    bool (*giveBack)(uint32_t fps) = nullptr;  // the game's own cap again
     // Some twenty times a second. MENU: one is open. WANTED: the mod is on.
     enum Event { Nothing, Raised, PutBack, TheirsNow, Broken };  // BROKEN: what was raised was put back as well as it could be
     Event step(bool menu, bool wanted, uint32_t refresh);
     uint32_t before() const { return m_before; }  // what goes back; 0: nothing is raised
     uint32_t raisedTo() const { return m_ours; }
     bool broken() const { return m_broken; }
+    void lastTry() { if (m_before) putBack(); }
 
 private:
+    bool putBack() { return m_own ? giveBack(m_before) : set(m_before); }
     uint32_t m_before = 0, m_ours = 0;
+    bool m_own = false;     // what goes back is the game's own cap, not a choice of the player's
     bool m_left = false;    // the player chose another cap in this menu: theirs, until it is closed
     bool m_broken = false;
     int m_bad = 0;

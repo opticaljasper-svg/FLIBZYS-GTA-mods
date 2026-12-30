@@ -16,6 +16,10 @@
 #include <vector>
 
 #include "kerosene_addon.h"
+#include "toast.h"
+#ifndef VT_TESTS
+#include "updater.h"
+#endif
 #include "natives.h"
 
 #include "data.h"
@@ -30,7 +34,7 @@
 
 #define MOD_ID "flibzy.totaltrafficcontroller"
 #define MOD_NAME "FLIBZY's Total Traffic Controller"
-#define MOD_VERSION "1.0"
+#define MOD_VERSION "1.0.1"
 
 #ifdef VT_TESTS
 uint64_t testTime();
@@ -944,7 +948,7 @@ bool lookAfter(Added& a, const Ped& me) {
 Task<bool> show(int index) {
     if (const char* why = blocked(PLAYER::PLAYER_PED_ID())) {
         say("not shown: %s", why);
-        showNotification("FLIBZY's Total Traffic Controller: not now: it only works in free roam.");
+        toast::show("FLIBZY's Total Traffic Controller: not now: it only works in free roam.");
         co_return false;
     }
     const vt::Pick* what = kVehicles;
@@ -976,7 +980,7 @@ Task<bool> show(int index) {
         }
     }
     say("shown: %s", text);
-    showNotification(text);
+    toast::show(text);
     co_return true;
 }
 
@@ -1464,6 +1468,7 @@ void main() {
     load();
     if (!complete()) {
         say("not the game version it knows: it adds nothing");
+        toast::loaded(MOD_VERSION, "It doesn't know this game version, so it adds nothing.");
         for (;;) WAIT(1000), saveIfDue();
     }
     sp::gamemem::open();
@@ -1485,6 +1490,7 @@ void main() {
     uint64_t editedAt = 0, area = 0, areaSince = 0, hoodSince = 0;
     int hood = HoodAny;
     g_noteRead = false;
+    bool told = false;
     for (int turn = 0;; turn++) {
         const auto making = [] { return std::any_of(std::begin(g_workers), std::end(g_workers), [](const Worker& w) { return w.job.running() && w.job.making; }); };
         WAIT(making() ? 100 : 150);
@@ -1497,6 +1503,7 @@ void main() {
         if (!exists(me)) continue;
         if (!std::exchange(cleared, true)) clearUp(), g_noteRead = true;
         if (!sp::gamemem::ready() && opens < 10 && VT_NOW() >= openAgain) sp::gamemem::open(), opens++, openAgain = VT_NOW() + 3000;  // Windows refuses now and then
+        if (!told && (sp::gamemem::ready() || opens >= 10)) told = true, toast::loaded(MOD_VERSION, sp::gamemem::ready() ? nullptr : "It couldn't read the game's traffic, so it adds nothing.");
         checkWatches();
         checkDeleted();
         release();
@@ -1748,7 +1755,6 @@ void addPage() {
 }
 
 // ---------- What the shops' engine stages and transmissions do for a Patriot ----------
-// The author drove with them on 2026-12-25 (their time went from 21.73 to 18.63 with stage 4) and wants them "not a bunch more, but a bit". 1.15 for
 constexpr uint32_t kEngineStages[4][11] = {
     {0x1D07C02C, 0x1E8930A1, 0x71F2D7BB, 0x77B196AF, 0xA6445F6C, 0xAD4B8624, 0xB5A62D4F, 0xC0B22743, 0xD11FCC53, 0xE138DC3E, 0x13910C13},
     {0x1046941C, 0x202B6BE6, 0x84E1FD99, 0x86EB3522, 0x8824D259, 0xA06346E5, 0xA80762F2, 0xB2780ACF, 0xDF3A6888, 0xEFEB79A3, 0x21D5A89C},
@@ -1923,7 +1929,7 @@ bool keroseneMenuOpen() { return g_menu && (g_menu->get_state(g_menu->context) &
 void keroseneCapture(uint32_t what) {
     if (g_menu) g_menu->input_capture(g_menu->context, what);  // Kerosene also strips a pad the layer reads itself
 }
-void notify(const char* text) { showNotification(text); }
+void notify(const char* text) { toast::show(text); }
 namespace {
 
 // ---------- Kerosene's page, if Kerosene is there ----------
@@ -2018,6 +2024,9 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID exiting) {
         DisableThreadLibraryCalls(module);
         scriptRegister(module, vt::main);
         scriptRegisterAdditionalThread(module, vt::frames);
+#ifndef VT_TESTS
+        updater::attach(module, {"totaltrafficcontroller", MOD_NAME, MOD_VERSION});
+#endif
         unloadHandlerRegister(module, vt::leave);
     } else if (reason == DLL_PROCESS_DETACH && !exiting) {
         scriptUnregister(module);

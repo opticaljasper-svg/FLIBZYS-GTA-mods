@@ -2,7 +2,7 @@
 
 ![FLIBZY's Unlocked Menu Framerate](thumbnail.png)
 
-**[Download 1.0](Unlocked-Menu-Framerate-1.0.zip?raw=true)** · [What's new](CHANGELOG.md)
+**[Download 1.1](Unlocked-Menu-Framerate-1.1.zip?raw=true)** · [What's new](CHANGELOG.md)
 
 Smooth menus, even with a frame rate limit.
 
@@ -13,32 +13,38 @@ If you cap your framerate to keep the game steady, the pause menu and the map ar
 - **Smooth pause menu and map,** up to your screen's refresh rate
 - **Your limit comes back by itself** when you go back to playing
 - **The map moves at its normal speed**
-- **Nothing to set up:** no menu, no keys, no settings. Install it and it works
+- **Nothing to set up:** no menu, no keys. Install it and it works
 
 ## What you need
 
 - GTA VI 1.0.2.1, offline story mode
-- VODKA Continued, with the ViceHook / VISE that comes with it
-- A frame rate limit chosen in VODKA Continued (press **F10** in the game). On default there is no limit for the mod to raise
+- VODKA Continued, with the ViceHook / VISE that comes with it. Both renderers work, Native and Legacy
 
 ## How to install
 
 1. Close the game.
 2. Press **Windows + R**, paste `%LOCALAPPDATA%\VODKA\plugins` and press Enter.
 3. Copy `menuframerate.asi` from the zip into that folder.
-4. Start the game, press **F10** and make sure a frame rate limit is chosen.
+4. Start the game.
 
 **To remove it:** close the game and delete `menuframerate.asi`.
 
+## Updates by itself
+
+From 1.1 on, the mod keeps itself up to date. When you start the game, it looks for a newer version on [my GitHub page](https://github.com/opticaljasper-svg/FLIBZYS-GTA-mods). If there is one, the mod downloads it, checks that it really comes from me and puts it in place. You have it the next time you start the game, and your settings stay as they are.
+
+Nothing about you or your game is sent. GitHub sees your IP address, as any website does. Don't want it? Open `FLIBZY updates.ini` in your plugins folder and change `automatic=1` to `automatic=0`. Then the mod never goes online. The version before stays in the `FLIBZY updates` folder with `.previous` at the end of its name: to go back, copy it to the plugins folder without that ending, and turn updates off.
+
 ## Good to know
 
+- It works with a limit chosen in VODKA's **F10** menu.
 - V-Sync, or a limit set in your graphics card's own settings, still counts.
 - How smooth the menus get depends on what your PC can reach.
 - Don't use it together with another mod that changes the menu's frame rate.
-- With a game or VODKA version it doesn't know, it changes nothing. A later VODKA Continued may need an update of this mod.
+- With a game or VODKA version it doesn't know, it changes nothing and tells you so on the screen.
 
 ## Source code
 
-The complete source code is in the [source](source) folder, with how to build it.
+The source code is in the [source](source) folder, with how to build it.
 
 Fan-made, for offline story mode only. Not made or approved by Rockstar Games.

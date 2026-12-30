@@ -34,7 +34,7 @@ if (Test-Path $ViceHook) {
     Write-Host "  imports: NOT CHECKED against the real file, $ViceHook isn't there (the list in missing-exports.txt was)"
 }
 
-$others = @($imports.Keys | Where-Object { $_ -notin 'ViceHook.dll', 'KERNEL32.dll', 'USER32.dll', 'GDI32.dll', 'd2d1.dll', 'DWrite.dll', 'HID.DLL', 'SETUPAPI.dll' })  # Windows' own drawing and controllers
+$others = @($imports.Keys | Where-Object { $_ -notin 'ViceHook.dll', 'KERNEL32.dll', 'USER32.dll', 'GDI32.dll', 'd2d1.dll', 'DWrite.dll', 'HID.DLL', 'SETUPAPI.dll', 'bcrypt.dll' })  # Windows' own drawing and controllers
 if ($others) { Write-Host "FAIL: needs other libraries: $($others -join ', ')"; $bad = 1 }
 else { Write-Host "  libraries: $(($imports.Keys | Sort-Object) -join ', ')" }
 
