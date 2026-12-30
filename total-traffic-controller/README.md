@@ -2,7 +2,7 @@
 
 ![FLIBZY's Total Traffic Controller](thumbnail.png)
 
-**[Download 1.0.1](Total-Traffic-Controller-1.0.1.zip?raw=true)** · [What's new](CHANGELOG.md)
+**[Download 1.0.2](Total-Traffic-Controller-1.0.2.zip?raw=true)** · [What's new](CHANGELOG.md)
 
 You decide what drives around in GTA VI story mode: how busy the roads are, how much there is of each kind of vehicle, and how often you see 39 extra vehicles that the game never puts in traffic by itself.
 

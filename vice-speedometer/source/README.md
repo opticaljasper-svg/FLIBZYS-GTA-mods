@@ -1,4 +1,4 @@
-# Vice Speedometer 2.6.1: source code
+# Vice Speedometer 2.6.2: source code
 
 This is the source code of `vicespeedo.asi` and `vicespeedomenu.asi`.
 
@@ -10,7 +10,7 @@ This is the source code of `vicespeedo.asi` and `vicespeedomenu.asi`.
 
 ## Building it
 
-You need Visual Studio 2022 with "Desktop development with C++", CMake 3.21 or newer, the [ViceHook](https://github.com/0x000NULL/vicehook) SDK (0.27.0 was used for 2.6.1) and `kerosene_addon.h` 1.3 from [Kerosene](https://github.com/ACDevkit/Kerosene). From this folder:
+You need Visual Studio 2022 with "Desktop development with C++", CMake 3.21 or newer, the [ViceHook](https://github.com/0x000NULL/vicehook) SDK (0.27.0 was used for 2.6.2) and `kerosene_addon.h` 1.3 from [Kerosene](https://github.com/ACDevkit/Kerosene). From this folder:
 
 ```
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DVICEHOOK_SDK="C:/path/to/vicehook-sdk" -DKEROSENE_ADDON="C:/path/to/kerosene-addon"

@@ -1168,16 +1168,19 @@ KEROSENE_EXPORT void KEROSENE_CALL kerosene_addon_shutdown(void) {
 }
 
 // A PlayStation pad's buttons for VISE's own list in the pause menu, which can't see one (pause/entry.cpp): XInput's bits, the
-// left stick as the d-pad. 0: there is none, nothing is pressed, the game isn't paused or the panel has the buttons.
+// left stick as the d-pad. 0: there is none, or the game isn't paused. With one there and nothing pressed, only the bit above XInput's sixteen:
+// VISE leaves a controller that isn't there alone for two seconds, and would miss what is pressed meanwhile (seen with 1.1.0).
 namespace sp {
 static int pausePad() {
-    if (g_pausePage || overlay::panelShown() || (gamemem::ready() && !(gamemem::readMenus() & ~gamemem::kPadMenu))) return 0;
+    constexpr int kThere = 0x10000;
+    if (gamemem::ready() && !(gamemem::readMenus() & ~gamemem::kPadMenu)) return 0;
     const pads::Pad pad = pads::now();
     if (!pad.connected || !pad.sony) return 0;
+    if (g_pausePage || overlay::panelShown()) return kThere;  // the panel has the buttons
     uint32_t buttons = pad.buttons & (KEROSENE_PAD_UP | KEROSENE_PAD_DOWN | KEROSENE_PAD_A | KEROSENE_PAD_B);
     if (pad.ly > 0.43f) buttons |= KEROSENE_PAD_UP;
     if (pad.ly < -0.43f) buttons |= KEROSENE_PAD_DOWN;
-    return static_cast<int>(buttons);
+    return kThere | static_cast<int>(buttons);
 }
 }  // namespace sp
 

@@ -41,7 +41,7 @@ void close(Why why);
 bool isOpen();
 void settle();                     // what is held now isn't a press
 bool closersHeld();                // a key or button that closes it is still down
-int listButtons();                 // the PlayStation pad's buttons for VISE's own list: up, down, Cross and Circle as XInput has them
+int listButtons(bool taken);       // taken: a panel has the buttons, only say the pad is there. The PlayStation pad's buttons for VISE's own list: up, down, Cross and Circle as XInput has them
 Scene scene();
 void area(float (&out)[4]);        // what it covers with its shadow, in units
 

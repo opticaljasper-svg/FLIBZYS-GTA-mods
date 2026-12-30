@@ -56,12 +56,18 @@ void __cdecl frame(void*, const void*) {
 using GetPad = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
 std::atomic<GetPad> g_real{nullptr};
 std::atomic<int> g_asking{0};
+std::atomic<ULONGLONG> g_again[XUSER_MAX_COUNT];  // an empty slot is slow to ask: every two seconds, as VISE does by itself
 void** g_place = nullptr;
 
 DWORD WINAPI padFor(DWORD slot, XINPUT_STATE* out) {
     ++g_asking;
     const GetPad real = g_real;
-    DWORD answer = real ? real(slot, out) : ERROR_DEVICE_NOT_CONNECTED;
+    const ULONGLONG now = GetTickCount64();
+    DWORD answer = ERROR_DEVICE_NOT_CONNECTED;
+    if (real && (slot >= XUSER_MAX_COUNT || now >= g_again[slot])) {
+        answer = real(slot, out);
+        if (slot < XUSER_MAX_COUNT) g_again[slot] = answer == ERROR_SUCCESS ? 0 : now + 2000;
+    }
     if (answer != ERROR_SUCCESS && out && slot < XUSER_MAX_COUNT) {
         if (const int buttons = ask("vice_speedometer_pause_pad")) {
             *out = {};

@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cmath>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include <utility>
 
@@ -101,8 +102,8 @@ Area areaOf(const Scene& s, Part part, float width) {
 }
 
 template <typename Draw>
-bool paintWith(Canvas2D& canvas, Sheet& sheet, float x, float y, float zoom, int w, int h, Draw draw) {
-    if (!sheet.fit(w, h) || !canvas.begin(sheet.dc(), w, h, x, y, zoom)) return false;
+bool paintWith(Canvas2D& canvas, Sheet& sheet, float x, float y, float zoom, int w, int h, Draw draw, Still* still = nullptr) {
+    if (!sheet.fit(w, h) || !canvas.begin(sheet.dc(), w, h, x, y, zoom, still)) return false;
     draw(canvas.api());
     const bool ok = canvas.end();
     GdiFlush();
@@ -113,10 +114,10 @@ bool paintList(Canvas2D& canvas, Sheet& sheet, const host::DrawList& list, const
         for (const auto& call : list) call(k);
     });
 }
-bool paint(Canvas2D& canvas, Sheet& sheet, const Scene& s, float width, float zoom, Area area, int w, int h, Part part) {
+bool paint(Canvas2D& canvas, Sheet& sheet, const Scene& s, float width, float zoom, Area area, int w, int h, Part part, Still* still = nullptr) {
     return paintWith(canvas, sheet, area.x, area.y, zoom, w, h, [&](const KeroseneApiV1* k) {
         dial::draw(k, s.config.look(), hiddenOf(s.config), s.colors, opacityOf(s.config), gaugePlace(s.config, width, part), width, s.view, unitOf(s.config), labelled(s, part) ? s.label.c_str() : nullptr, part);
-    });
+    }, still);
 }
 
 // The wheels of the gauges turn all the time; the round dial's odometer changes with every tenth.
@@ -189,6 +190,7 @@ public:
         window_ = nullptr;
     }
     Sheet& sheet() { return sheet_; }
+    Still& still() { return still_; }
     bool visible() const { return visible_; }
     bool at(POINT at, int w, int h) const { return at.x == at_.x && at.y == at_.y && w == w_ && h == h_; }
     // Puts the sheet's picture there.
@@ -213,6 +215,7 @@ public:
 private:
     HWND window_ = nullptr;
     Sheet sheet_;
+    Still still_;
     POINT at_{};
     int w_ = 0, h_ = 0;
     bool visible_ = false;
@@ -295,7 +298,7 @@ private:
         const POINT at{r.left + static_cast<LONG>(std::lround(area.x * zoom)), r.top + static_cast<LONG>(std::lround(area.y * zoom))};
         if (w < 1 || h < 1) return layer.hide(), true;
         if (!layer.at(at, w, h) || !layer.visible() || fresh) {
-            if (!paint(canvas_, layer.sheet(), now, width, zoom, area, w, h, part) || !layer.put(at, w, h)) return false;
+            if (!paint(canvas_, layer.sheet(), now, width, zoom, area, w, h, part, &layer.still()) || !layer.put(at, w, h)) return false;
             shared().drawings++;
         }
         layer.show(raise_);
@@ -448,13 +451,14 @@ Mouse mouse() {
     return shared().mouse;
 }
 
-Picture picture(const Scene& s, float width, float zoom, Part part) {
+Picture picture(const Scene& s, float width, float zoom, Part part, Canvas2D* own, Still* still) {
     const Area area = areaOf(s, part, width);
     Picture p;
     p.w = static_cast<int>(std::ceil(area.w * zoom)), p.h = static_cast<int>(std::ceil(area.h * zoom));
-    Canvas2D canvas;
+    std::optional<Canvas2D> once;
+    Canvas2D& canvas = own ? *own : once.emplace();
     Sheet sheet;
-    if (!paint(canvas, sheet, s, width, zoom, area, p.w, p.h, part)) return {};
+    if (!paint(canvas, sheet, s, width, zoom, area, p.w, p.h, part, still)) return {};
     p.pixels.assign(sheet.pixels(), sheet.pixels() + static_cast<size_t>(p.w) * static_cast<size_t>(p.h));
     return p;
 }

@@ -1,3 +1,12 @@
+# Vice Speedometer 2.6.2 - Patch Notes
+
+- PlayStation controllers work properly again in VISE Plugins in the pause menu: most button presses were ignored there
+- Much lighter on the processor: the gauges now only redraw what moves. That helps most on slower PCs, and with The Classic Vice and The Mechanical Vice
+
+**Updating from an older version:** close the game and replace `vicespeedo.asi` and `vicespeedomenu.asi`. From 2.6.1 on, the mod does that by itself. Keep the `Speedometer` folder: it holds your settings and miles.
+
+---
+
 # Vice Speedometer 2.6.1 - Patch Notes
 
 - Keeps itself up to date from now on: a newer version installs itself, and you have it the next time you start the game. You can turn that off

@@ -792,14 +792,17 @@ void beat(double dt, bool still) {
     g.inBeat = false;
 }
 
-// XInput's bits, the left stick as the d-pad.
-int listButtons() {
+// XInput's bits, the left stick as the d-pad, and one bit above them while the pad is there: VISE leaves a controller that isn't there alone for
+// two seconds, and would miss what is pressed meanwhile (seen with 1.1.0).
+int listButtons(bool taken) {
+    constexpr int kThere = 0x10000;
     const sp::pads::Pad pad = windows.pad();
     if (!pad.connected || !pad.sony) return 0;
+    if (taken) return kThere;
     uint32_t buttons = pad.buttons & (KEROSENE_PAD_UP | KEROSENE_PAD_DOWN | KEROSENE_PAD_A | KEROSENE_PAD_B);
     if (pad.ly > 0.43f) buttons |= KEROSENE_PAD_UP;
     if (pad.ly < -0.43f) buttons |= KEROSENE_PAD_DOWN;
-    return static_cast<int>(buttons);
+    return kThere | static_cast<int>(buttons);
 }
 
 std::string keyName(uint32_t vk, uint32_t mods) {

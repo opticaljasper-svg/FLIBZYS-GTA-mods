@@ -8,7 +8,7 @@ Mods for GTA VI story mode. Pick one, download the zip, and follow the install s
 
 Working gauges and a fully functional odometer for cars, motorcycles, boats, planes, helicopters, bicycles and more.
 
-**[Download 2.6.1](vice-speedometer/Vice-Speedometer-2.6.1.zip?raw=true)** · [About and install steps](vice-speedometer/README.md) · [What's new](vice-speedometer/CHANGELOG.md) · [Source code](vice-speedometer/source)
+**[Download 2.6.2](vice-speedometer/Vice-Speedometer-2.6.2.zip?raw=true)** · [About and install steps](vice-speedometer/README.md) · [What's new](vice-speedometer/CHANGELOG.md) · [Source code](vice-speedometer/source)
 
 ## FLIBZY's Total Traffic Controller
 
@@ -16,7 +16,7 @@ Working gauges and a fully functional odometer for cars, motorcycles, boats, pla
 
 You decide what's on the road, from empty streets to a flood. With 39 extra vehicles the game never puts in traffic by itself, and Nothin' but Patriots.
 
-**[Download 1.0.1](total-traffic-controller/Total-Traffic-Controller-1.0.1.zip?raw=true)** · [About and install steps](total-traffic-controller/README.md) · [What's new](total-traffic-controller/CHANGELOG.md) · [Source code](total-traffic-controller/source)
+**[Download 1.0.2](total-traffic-controller/Total-Traffic-Controller-1.0.2.zip?raw=true)** · [About and install steps](total-traffic-controller/README.md) · [What's new](total-traffic-controller/CHANGELOG.md) · [Source code](total-traffic-controller/source)
 
 ## FLIBZY's Unlocked Menu Framerate
 

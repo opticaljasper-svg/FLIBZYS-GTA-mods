@@ -575,7 +575,30 @@ static void panelTests() {
     Sleep(400);
     g.natives = 0, g.stillNow = true;
     hand.keys = {VK_RETURN};
-    CHECK(vice_traffic_pause_frame() == 1 && vice_traffic_pause_pad() == 0);
+    CHECK(vice_traffic_pause_frame() == 1);
+    {
+        // VISE's own list, as VISE 1.1.0 asks for it: a controller that isn't there is left alone for two seconds
+        const sp::pads::Pad before = hand.pad;
+        hand.pad = {};
+        CHECK(vice_traffic_pause_pad() == 0);
+        hand.pad.connected = hand.pad.sony = true, hand.pad.buttons = 2;
+        CHECK(vice_traffic_pause_pad() == 0x10000);  // the panel is open: there, and nothing pressed
+        CHECK(panel::listButtons(false) == 0x10002);
+        int moved = 0, leftAlone = 0;
+        bool was = false;
+        for (int at = 0; at < 600; at++) {  // ten seconds, ten presses of a tenth of a second
+            hand.pad.buttons = at % 60 < 6 ? 2 : 0;
+            if (at < leftAlone) { was = false; continue; }
+            const int answer = panel::listButtons(false);
+            if (!answer) { leftAlone = at + 120, was = false; continue; }
+            const bool down = (answer & 0xFFFF) == 2;
+            moved += down && !was, was = down;
+        }
+        CHECK(moved == 10);
+        hand.pad.sony = false;
+        CHECK(panel::listButtons(false) == 0);  // an Xbox pad: VISE sees it by itself
+        hand.pad = before;
+    }
     hand.keys.clear(), vice_traffic_pause_frame();
     picture("panel-pause.bmp");
     const int before = amountOf(All);

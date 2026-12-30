@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <map>
 #include <string>
 #include <vector>
@@ -17,8 +18,102 @@ namespace sp {
 
 using Microsoft::WRL::ComPtr;
 
+// A draw call, kept
+struct Call {
+    enum What : uint32_t { Box, Line, Lines, Poly, Circle, Arc, Clip, ClipEnd, Fade, FadeEnd, Text };
+    What what = Box;
+    float at[8] = {};
+    uint32_t color = 0;
+    int32_t more = 0;
+    KeroBoxStyleV1 box = {};
+    KeroTextStyleV1 text = {};
+    TextTurn turn;
+    std::vector<float> points;
+    std::string words;
+
+    uint64_t name(uint64_t h) const {
+        const auto add = [&h](const void* from, size_t size) {
+            for (size_t i = 0; i < size; i++) h = (h ^ static_cast<const uint8_t*>(from)[i]) * 0x100000001B3ull;
+        };
+        add(&what, sizeof what), add(at, sizeof at), add(&color, sizeof color), add(&more, sizeof more);
+        if (what == Box) add(&box, sizeof box);
+        if (what == Text) add(&text, sizeof text), add(&turn, sizeof turn), add(words.data(), words.size());
+        add(points.data(), points.size() * sizeof(float));
+        return h;
+    }
+    int weight() const { return what == Text ? 3 : what == Box && box.shadow & 0xFF ? 12 : 1; }
+};
+struct Still::Inside {
+    struct Unit { size_t from, to; uint64_t name; int weight; };  // one call, or all between a clip's or a fading's begin and end
+    struct Kept {
+        std::vector<uint64_t> names;
+        ComPtr<ID2D1Bitmap> picture;  // null: there is nothing to be seen of it
+        D2D1_RECT_F at{};
+        uint64_t used = 0;
+    };
+    struct Age { uint64_t seen = 0; int times = 0; };
+    std::vector<Kept> kept;
+    std::map<uint64_t, Age> ages;
+    uint64_t turn = 0, madeAt = 0;
+    bool failed = false;  // the last one couldn't be made: not tried again at once
+    size_t least = 0;  // so many pictures when all were made at once
+    float place[5] = {};
+    unsigned life = 0;  // of the render target the pictures belong to
+};
+Still::Still() : in_(std::make_unique<Inside>()) {}
+Still::~Still() = default;
+
 struct Canvas2D::Inside {
     KeroseneApiV1 table{};
+    KeroseneApiV1 notes{};  // only writes the calls down
+    std::vector<Call> calls;
+    Fading noteFade;
+    Still::Inside* still = nullptr;  // between begin and end, when there is one
+    float place[5] = {};             // w, h, x, y, zoom
+    unsigned life = 1;
+
+    Call& note(Call::What what, std::initializer_list<float> at, uint32_t color = 0, int32_t more = 0) {
+        Call& c = calls.emplace_back();
+        c.what = what, c.color = color, c.more = more;
+        std::copy(at.begin(), at.end(), c.at);
+        return c;
+    }
+    void play(const Call& c, const Fading& fade, std::vector<bool>& faded) {
+        const float* a = c.at;
+        const uint32_t points = static_cast<uint32_t>(c.points.size() / 2);
+        switch (c.what) {
+            case Call::Box: return table.draw_box(this, a[0], a[1], a[2], a[3], &c.box);
+            case Call::Line: return table.draw_line(this, a[0], a[1], a[2], a[3], a[4], c.color);
+            case Call::Lines: return table.draw_lines(this, c.points.data(), points, a[0], c.color, c.more);
+            case Call::Poly: return table.draw_poly(this, c.points.data(), points, c.color);
+            case Call::Circle: return table.draw_circle(this, a[0], a[1], a[2], a[3], c.color);
+            case Call::Arc: return table.draw_arc(this, a[0], a[1], a[2], a[3], a[4], a[5], c.color);
+            case Call::Clip: return table.clip_begin(this, a[0], a[1], a[2], a[3], a[4]);
+            case Call::ClipEnd: return table.clip_end(this);
+            case Call::Fade: return faded.push_back(fade.begin(fade.on, a[0], c.more ? a + 1 : nullptr));
+            case Call::FadeEnd:
+                if (faded.back()) fade.end(fade.on);
+                return faded.pop_back();
+            case Call::Text:
+                textTurn = c.turn, table.draw_text_ex(this, a[0], a[1], c.words.c_str(), &c.text), textTurn = {};
+        }
+    }
+    bool target(ComPtr<ID2D1DCRenderTarget>& out, ComPtr<ID2D1SolidColorBrush>& ink) {
+        // On the processor: the graphics card is the game's
+        const auto how = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
+        return SUCCEEDED(d2d->CreateDCRenderTarget(&how, &out)) && SUCCEEDED(out->CreateSolidColorBrush(D2D1::ColorF(0), &ink));
+    }
+    bool open(HDC on, int w, int h) {
+        const RECT all{0, 0, w, h};
+        if (FAILED(to->BindDC(on, &all))) return false;
+        to->BeginDraw();
+        to->SetTransform(base);
+        to->Clear(D2D1::ColorF(0, 0));
+        return true;
+    }
+    bool keep(Still::Inside::Kept& out, size_t from, size_t until, const Fading& fade);
+    bool playAll(HDC dc, const Fading& fade);
+    HDC dc = nullptr;
     ComPtr<ID2D1Factory> d2d;
     ComPtr<IDWriteFactory> write;
     struct Font {
@@ -94,7 +189,154 @@ D2D1_POINT_2F onCircle(float cx, float cy, float r, float deg) {
     return {cx + r * std::sin(a), cy - r * std::cos(a)};
 }
 
+struct Paper {  // a picture in memory to draw on
+    Paper(int w, int h) {
+        BITMAPINFO info = {};
+        info.bmiHeader.biSize = sizeof info.bmiHeader, info.bmiHeader.biWidth = w, info.bmiHeader.biHeight = -h;
+        info.bmiHeader.biPlanes = 1, info.bmiHeader.biBitCount = 32;
+        dc = CreateCompatibleDC(nullptr);
+        bitmap = dc ? CreateDIBSection(dc, &info, DIB_RGB_COLORS, &bits, nullptr, 0) : nullptr;
+        if (bitmap) before = SelectObject(dc, bitmap);
+    }
+    ~Paper() {
+        if (bitmap) SelectObject(dc, before), DeleteObject(bitmap);
+        if (dc) DeleteDC(dc);
+    }
+    Paper(const Paper&) = delete;
+    Paper& operator=(const Paper&) = delete;
+    HDC dc = nullptr;
+    HBITMAP bitmap = nullptr;
+    HGDIOBJ before = nullptr;
+    void* bits = nullptr;
+};
+
 }  // namespace
+
+// These calls as a picture of their own, no bigger than what can be seen of them
+bool Canvas2D::Inside::keep(Still::Inside::Kept& out, size_t from, size_t until, const Fading& fade) {
+    const int w = static_cast<int>(place[0]), h = static_cast<int>(place[1]);
+    const Paper paper(w, h);
+    ComPtr<ID2D1DCRenderTarget> aside;
+    ComPtr<ID2D1SolidColorBrush> ink;
+    if (!paper.bitmap || !target(aside, ink)) return false;
+    std::swap(to, aside), std::swap(brush, ink);
+    bool good = open(paper.dc, w, h);
+    if (good) {
+        std::vector<bool> faded;
+        for (size_t i = from; i < until; i++) play(calls[i], fade, faded);
+        good = SUCCEEDED(to->EndDraw());
+    }
+    std::swap(to, aside), std::swap(brush, ink);
+    GdiFlush();
+    if (!good) return false;
+    const auto* pixels = static_cast<const uint32_t*>(paper.bits);
+    int left = w, right = -1, top = h, bottom = -1;
+    for (int y = 0; y < h; y++) {
+        const uint32_t *row = pixels + static_cast<size_t>(y) * static_cast<size_t>(w), *end = row + w;
+        const uint32_t* first = std::find_if(row, end, [](uint32_t p) { return p != 0; });
+        if (first == end) continue;
+        const uint32_t* last = end - 1;
+        while (!*last) last--;
+        left = std::min(left, static_cast<int>(first - row)), right = std::max(right, static_cast<int>(last - row));
+        top = std::min(top, y), bottom = y;
+    }
+    if (right < 0) return true;
+    out.at = D2D1::RectF(static_cast<float>(left), static_cast<float>(top), static_cast<float>(right + 1), static_cast<float>(bottom + 1));
+    const auto how = D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
+    return SUCCEEDED(to->CreateBitmap(D2D1::SizeU(static_cast<UINT32>(right + 1 - left), static_cast<UINT32>(bottom + 1 - top)), pixels + static_cast<size_t>(top) * static_cast<size_t>(w) + left, static_cast<UINT32>(w) * 4, how, &out.picture));
+}
+
+// The calls written down since begin: those that haven't changed for a while as pictures, the others drawn, in the same order
+bool Canvas2D::Inside::playAll(HDC on, const Fading& fade) {
+    using Kept = Still::Inside::Kept;
+    constexpr int kOld = 15, kWorth = 12;  // drawings without a change; calls, or a picture would cost more than it saves
+    Still::Inside& s = *still;
+    if (s.life != life || !std::equal(place, place + 5, s.place)) s.kept.clear(), s.ages.clear(), s.least = 0, s.life = life, std::copy(place, place + 5, s.place);
+    s.turn++;
+    std::vector<Still::Inside::Unit> units;
+    for (size_t i = 0; i < calls.size();) {
+        Still::Inside::Unit u{i, i, 0xCBF29CE484222325ull, 0};
+        int deep = 0;
+        do {
+            const Call& c = calls[u.to++];
+            deep += c.what == Call::Clip || c.what == Call::Fade ? 1 : c.what == Call::ClipEnd || c.what == Call::FadeEnd ? -1 : 0;
+            u.name = c.name(u.name), u.weight += c.weight();
+        } while (deep > 0 && u.to < calls.size());
+        if (deep != 0) return false;  // one without its other half
+        i = u.to, units.push_back(u);
+    }
+    std::vector<int> times;
+    for (const auto& u : units) {
+        auto& a = s.ages[u.name];
+        if (a.seen != s.turn) a.times = a.seen + 1 == s.turn ? std::min(a.times + 1, kOld) : 1, a.seen = s.turn;
+        times.push_back(a.times);
+    }
+    if (s.ages.size() > 4000)
+        for (auto a = s.ages.begin(); a != s.ages.end();) a = a->second.seen == s.turn ? std::next(a) : s.ages.erase(a);
+    // Which pictures go where; the longest that fits
+    struct Step { size_t from, to; size_t kept; };  // of units; kept: which picture, or none
+    static constexpr size_t kNone = ~size_t{0};
+    std::vector<Step> steps;
+    const auto plan = [&] {
+        steps.clear();
+        for (size_t i = 0; i < units.size();) {
+            size_t best = kNone;
+            for (size_t k = 0; k < s.kept.size(); k++) {
+                const auto& names = s.kept[k].names;
+                if (names.size() > units.size() - i || (best != kNone && names.size() <= s.kept[best].names.size())) continue;
+                if (std::equal(names.begin(), names.end(), units.begin() + static_cast<ptrdiff_t>(i), [](uint64_t n, const auto& u) { return n == u.name; })) best = k;
+            }
+            const size_t next = best == kNone ? i + 1 : i + s.kept[best].names.size();
+            if (best == kNone && !steps.empty() && steps.back().kept == kNone) steps.back().to = next;
+            else steps.push_back({i, next, best});
+            i = next;
+        }
+        return static_cast<size_t>(std::count_if(steps.begin(), steps.end(), [](const Step& p) { return p.kept != kNone; }));
+    };
+    // Cut into many small ones little by little, as lamps go on and off: made anew
+    if (plan() > s.least + 4) s.kept.clear(), s.least = 0, plan();
+    const bool none = s.kept.empty();
+    const bool waits = s.failed && s.turn < s.madeAt + 40;
+    const int worth = none || s.turn >= s.madeAt + 40 ? kWorth : 100;  // making one costs too: small ones only now and then, or what changes by turns would have them made all the time
+    bool made = false;
+    for (const Step& p : std::vector<Step>(steps)) {
+        if (p.kept != kNone || waits) continue;
+        for (size_t i = p.from; i < p.to;) {
+            size_t until = i;
+            int weight = 0;
+            while (until < p.to && times[until] >= kOld) weight += units[until++].weight;
+            if (weight >= worth) {
+                Kept k;
+                for (size_t n = i; n < until; n++) k.names.push_back(units[n].name);
+                s.madeAt = s.turn, s.failed = !keep(k, units[i].from, units[until - 1].to, fade);
+                if (s.failed) break;
+                s.kept.push_back(std::move(k)), made = true;
+            }
+            i = std::max(until, i + 1);
+        }
+    }
+    if (made) {
+        const size_t now = plan();
+        if (none) s.least = now;
+    }
+    if (!open(on, static_cast<int>(place[0]), static_cast<int>(place[1]))) return false;
+    std::vector<bool> faded;
+    for (const Step& p : steps) {
+        if (p.kept == kNone) {
+            for (size_t i = units[p.from].from; i < units[p.to - 1].to; i++) play(calls[i], fade, faded);
+            continue;
+        }
+        Kept& k = s.kept[p.kept];
+        k.used = s.turn;
+        if (!k.picture) continue;
+        to->SetTransform(D2D1::IdentityMatrix());
+        to->DrawBitmap(k.picture.Get(), k.at, 1, D2D1_BITMAP_INTERPOLATION_MODE_NEAREST_NEIGHBOR);
+        to->SetTransform(base);
+    }
+    const uint64_t turn = s.turn;
+    s.kept.erase(std::remove_if(s.kept.begin(), s.kept.end(), [turn](const Kept& k) { return k.used + 120 < turn; }), s.kept.end());
+    return SUCCEEDED(to->EndDraw());
+}
 
 Canvas2D::Canvas2D() : in_(std::make_unique<Inside>()) {
     Inside& me = *in_;
@@ -219,34 +461,54 @@ Canvas2D::Canvas2D() : in_(std::make_unique<Inside>()) {
         in.to->FillGeometry(word->shape.Get(), in.paint(s->color));
         in.to->SetTransform(in.base);
     };
+    KeroseneApiV1& n = me.notes;
+    n = t;
+    n.draw_box = [](void* c, float x, float y, float w, float h, const KeroBoxStyleV1* s) { static_cast<Inside*>(c)->note(Call::Box, {x, y, w, h}).box = *s; };
+    n.draw_line = [](void* c, float x0, float y0, float x1, float y1, float w, uint32_t col) { static_cast<Inside*>(c)->note(Call::Line, {x0, y0, x1, y1, w}, col); };
+    n.draw_lines = [](void* c, const float* xy, uint32_t count, float w, uint32_t col, int32_t closed) { static_cast<Inside*>(c)->note(Call::Lines, {w}, col, closed).points.assign(xy, xy + 2 * static_cast<size_t>(count)); };
+    n.draw_poly = [](void* c, const float* xy, uint32_t count, uint32_t col) { static_cast<Inside*>(c)->note(Call::Poly, {}, col).points.assign(xy, xy + 2 * static_cast<size_t>(count)); };
+    n.draw_circle = [](void* c, float x, float y, float r, float w, uint32_t col) { static_cast<Inside*>(c)->note(Call::Circle, {x, y, r, w}, col); };
+    n.draw_arc = [](void* c, float x, float y, float r, float w, float from, float to, uint32_t col) { static_cast<Inside*>(c)->note(Call::Arc, {x, y, r, w, from, to}, col); };
+    n.clip_begin = [](void* c, float x, float y, float w, float h, float r) { static_cast<Inside*>(c)->note(Call::Clip, {x, y, w, h, r}); };
+    n.clip_end = [](void* c) { static_cast<Inside*>(c)->note(Call::ClipEnd, {}); };
+    n.draw_text_ex = [](void* c, float x, float y, const char* utf8, const KeroTextStyleV1* s) {
+        Call& call = static_cast<Inside*>(c)->note(Call::Text, {x, y});
+        call.text = *s, call.turn = textTurn, call.words = utf8;
+    };
+    me.noteFade = {&me,
+                   [](void* c, float alpha, const float* disc) {
+                       static_cast<Inside*>(c)->note(Call::Fade, {alpha, disc ? disc[0] : 0, disc ? disc[1] : 0, disc ? disc[2] : 0}, 0, disc != nullptr);
+                       return true;
+                   },
+                   [](void* c) { static_cast<Inside*>(c)->note(Call::FadeEnd, {}); }};
 }
 Canvas2D::~Canvas2D() = default;
 
-const KeroseneApiV1* Canvas2D::api() const { return &in_->table; }
+const KeroseneApiV1* Canvas2D::api() const { return in_->still ? &in_->notes : &in_->table; }
 
-bool Canvas2D::begin(HDC__* dc, int w, int h, float x, float y, float zoom) {
+bool Canvas2D::begin(HDC__* dc, int w, int h, float x, float y, float zoom, Still* still) {
     Inside& me = *in_;
     if (!me.table.draw_text_ex) return false;  // something was missing at the start
-    if (!me.to) {
-        // On the processor: the graphics card is the game's, and a dial takes a millisecond or two.
-        const auto how = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96);
-        if (FAILED(me.d2d->CreateDCRenderTarget(&how, &me.to)) || FAILED(me.to->CreateSolidColorBrush(D2D1::ColorF(0), &me.brush))) return me.to.Reset(), false;
-    }
-    const RECT all{0, 0, w, h};
-    if (FAILED(me.to->BindDC(dc, &all))) return false;
+    if (!me.to && !me.target(me.to, me.brush)) return me.to.Reset(), false;
     me.base = D2D1::Matrix3x2F::Translation(-x, -y) * D2D1::Matrix3x2F::Scale(zoom, zoom);
-    me.to->BeginDraw();
-    me.to->SetTransform(me.base);
-    me.to->Clear(D2D1::ColorF(0, 0));
+    me.still = still ? still->in_.get() : nullptr;
+    if (me.still) {
+        const float place[] = {static_cast<float>(w), static_cast<float>(h), x, y, zoom};
+        std::copy(place, place + 5, me.place);
+        me.calls.clear(), me.dc = dc, fading = me.noteFade;
+        return true;
+    }
+    if (!me.open(dc, w, h)) return false;
     fading = fade_;
     return true;
 }
 bool Canvas2D::end() {
     fading = {};
     Inside& me = *in_;
-    const HRESULT result = me.to->EndDraw();
-    if (SUCCEEDED(result)) return true;
-    me.brush.Reset(), me.to.Reset();  // made again next time
+    const bool good = me.still ? me.playAll(me.dc, fade_) : SUCCEEDED(me.to->EndDraw());
+    me.still = nullptr;
+    if (good) return true;
+    me.brush.Reset(), me.to.Reset(), me.life++;  // made again next time
     return false;
 }
 

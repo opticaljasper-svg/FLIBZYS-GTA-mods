@@ -8,6 +8,10 @@
 #include "app.h"
 #include "host.h"
 
+namespace sp {
+class Canvas2D;
+class Still;
+}
 namespace sp::overlay {
 
 // Everything a picture depends on. The tick makes it; the thread only reads its copy.
@@ -48,7 +52,7 @@ struct Picture {
     int w = 0, h = 0;
     std::vector<uint32_t> pixels;
 };
-Picture picture(const Scene& scene, float width, float zoom, Part part = Part::Both);
+Picture picture(const Scene& scene, float width, float zoom, Part part = Part::Both, Canvas2D* canvas = nullptr, Still* still = nullptr);  // canvas and still: for one drawing after another
 
 Picture pictureOf(const host::DrawList& list, const float (&area)[4], float zoom);
 

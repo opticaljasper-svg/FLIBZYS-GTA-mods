@@ -1,3 +1,11 @@
+# FLIBZY's Total Traffic Controller 1.0.2 - Patch Notes
+
+- PlayStation controllers work properly again in VISE Plugins in the pause menu: most button presses were ignored there
+
+**Updating from an older version:** close the game and replace `totaltrafficcontroller.asi` and `totaltrafficcontrollermenu.asi`. From 1.0.1 on, the mod does that by itself. Your settings stay.
+
+---
+
 # FLIBZY's Total Traffic Controller 1.0.1 - Patch Notes
 
 - Keeps itself up to date from now on: a newer version installs itself, and you have it the next time you start the game. You can turn that off

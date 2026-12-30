@@ -11,7 +11,7 @@
 
 #define MOD_ID "moddev.speedometer"  // never changes: Kerosene keeps the mod's data and keys under it
 #define MOD_NAME "Vice Speedometer"
-#define MOD_VERSION "2.6.1"
+#define MOD_VERSION "2.6.2"
 
 namespace sp {
 

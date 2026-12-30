@@ -2,7 +2,7 @@
 
 ![Vice Speedometer](thumbnail.png)
 
-**[Download 2.6.1](Vice-Speedometer-2.6.1.zip?raw=true)** · [What's new](CHANGELOG.md)
+**[Download 2.6.2](Vice-Speedometer-2.6.2.zip?raw=true)** · [What's new](CHANGELOG.md)
 
 Working gauges and a fully functional odometer for GTA VI story mode. Every vehicle has its own mileage, and it goes up as you drive. Twelve styles for cars, motorcycles, boats, planes, helicopters, bicycles and more.
 

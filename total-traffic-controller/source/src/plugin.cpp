@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "kerosene_addon.h"
+#include "meter.h"
 #include "toast.h"
 #ifndef VT_TESTS
 #include "updater.h"
@@ -34,7 +35,7 @@
 
 #define MOD_ID "flibzy.totaltrafficcontroller"
 #define MOD_NAME "FLIBZY's Total Traffic Controller"
-#define MOD_VERSION "1.0.1"
+#define MOD_VERSION "1.0.2"
 
 #ifdef VT_TESTS
 uint64_t testTime();
@@ -1494,6 +1495,9 @@ void main() {
     for (int turn = 0;; turn++) {
         const auto making = [] { return std::any_of(std::begin(g_workers), std::end(g_workers), [](const Worker& w) { return w.job.running() && w.job.making; }); };
         WAIT(making() ? 100 : 150);
+        static Meter meter;
+        if (char text[140]; meter.due("a turn of the traffic", text, sizeof text)) detail("%s", text);
+        const Meter::Turn timed(meter);
         lookAgain();
         if (std::exchange(edits, g_edits.load()) != edits) editedAt = VT_NOW();
         if (VT_NOW() >= editedAt + 1000) saveIfDue();
@@ -1894,15 +1898,20 @@ void frames() {
     addPage();
     double last = wallClock(), crashes[3] = {-1000, -1000, -1000};
     for (;;) {
+        static Meter meter;
+        if (char text[140]; meter.due("a frame", text, sizeof text)) detail("%s", text);
         const double now = wallClock(), dt = std::clamp(now - last, 0.0, 1.0);
         if (dt > 0.3) enter([now] { g_goesOn = now; });
         last = now, g_lastBeat = now;
+        {
+        const Meter::Turn timed(meter);
         if (!uiFrame(dt, false)) {
             say("the settings panel crashed in this frame: the game goes on");
             crashes[0] = crashes[1], crashes[1] = crashes[2], crashes[2] = now;
             if (now - crashes[0] < 30) say("three crashes in 30 seconds: no settings panel until the game restarts"), uiEnd();
         }
         if (g_ready) ownTraffic(), control(), tuneUp();
+        }
         WAIT(0);
     }
 }
@@ -1986,7 +1995,7 @@ KEROSENE_EXPORT void KEROSENE_CALL kerosene_addon_shutdown(void) { vt::g_menu = 
 __declspec(dllexport) int __cdecl vice_traffic_pause_open() { return vt::pauseOpen(); }
 __declspec(dllexport) int __cdecl vice_traffic_pause_frame() { return vt::pauseFrame(); }
 __declspec(dllexport) int __cdecl vice_traffic_pause_cancel() { return vt::pauseCancel(), 1; }
-__declspec(dllexport) int __cdecl vice_traffic_pause_pad() { return vt::g_pausePage || vt::overlay::shown() || (sp::gamemem::ready() && !(sp::gamemem::readMenus() & ~sp::gamemem::kPadMenu)) ? 0 : vt::panel::listButtons(); }
+__declspec(dllexport) int __cdecl vice_traffic_pause_pad() { return sp::gamemem::ready() && !(sp::gamemem::readMenus() & ~sp::gamemem::kPadMenu) ? 0 : vt::panel::listButtons(vt::g_pausePage || vt::overlay::shown()); }
 }
 
 #ifdef VT_TESTS
