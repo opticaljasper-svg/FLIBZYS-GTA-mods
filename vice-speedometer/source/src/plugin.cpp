@@ -70,7 +70,8 @@ double g_mileageIn = 0;
 AxisSlide g_axis;
 HideGate g_hide;
 ShopWatch g_shops;
-bool g_inShop = false;
+bool g_inShop = false, g_visits = false;  // at one; using it
+ShopVisit g_visit;
 std::string g_shopLogged;
 int g_shopNotes = 0;
 bool g_starting = false;  // a crash in the start leaves half a mod
@@ -235,7 +236,7 @@ void watchOpeners(bool menuOpen, bool clean) {
         if (hit) sayIgnored("Kerosene's menu is open");
         return;
     }
-    bool pressed = two && (now & two) == two && (was & two) != two;
+    bool pressed = pressedTogether(two, now, was);
     // Both are buttons the panel is moved with: in there they do that, and B or Close closes it.
     if (panel::isOpen() && !(two & ~static_cast<uint32_t>(kPanelButtons))) pressed = false;
     const uint32_t key = static_cast<uint32_t>(c.openKey), mods = static_cast<uint32_t>(c.openMods), held = modifiersHeld();
@@ -434,6 +435,70 @@ bool phoneOut() { return app.reading.phone == 1 && g_phoneTrusted; }
 bool noticeUp() { return g_notices > 0 && g_noticesTrusted && covers(app.store.config(), app.store.windowWidth()); }
 // Another camera than the player's, moving or not: stunts, the idle camera, the cinematic one.
 bool cinema() { return (g_cinema && g_cinemaTrusted) || app.source.cinematic(app.reading); }
+// A car shop hides it for the visit, not beside it: there the player still drives, and needs P, R, N and D. Where the camera can't be told, by the place.
+bool shopHides() { return g_visits || (g_inShop && !(gamemem::ready() && g_cinemaTrusted)); }
+// The race info sits where the dial does at the bottom right: it goes just above the dial while that is on the screen, and back after.
+void moveRaceInfo(double dt, bool seen) {
+    static double next = 0;
+    static float up = 0;
+    static bool off = false;
+    static int told = 0, undone = 0;
+    static double lazy = 0;
+    if (app.still || !gamemem::ready()) return;  // not from another thread than the game's own
+    if (off) return void(gamemem::cornerMoved() && gamemem::setCorner(0));
+    static double rests = 0;
+    static gamemem::Way way = gamemem::Way::Margin;
+    static int fails = 0;  // since it last worked
+    rests = std::max(rests - dt, 0.0);
+    if (!seen || rests > 0) up = 0, next = 0;
+    else if ((next -= dt) <= 0 || (up > 0 && !gamemem::cornerMoved())) {  // one that isn't moved yet, or is another than before, is looked at first
+        next = 0.1;
+        const float width = app.store.windowWidth();
+        const gamemem::Corner g = gamemem::readCorner();
+        const float unit = g.hudH > 0 ? kWindowH / g.hudH : 0;
+        static int blind = 0;
+        blind = g.known ? 0 : blind + 1;
+        const bool lost = g.found && !g.known && up > 0 && gamemem::cornerMoved();  // our number is in, and the screen doesn't follow
+        if (!g.known && !lost && (blind > 5 || !gamemem::cornerMoved())) up = 0;  // for a moment it may just be on its way
+        if (g.known) up = g.shown && std::fabs(g.hudW * unit - width) < 0.03f * width ? raceLift(app.store.config(), width, {g.x * unit, g.y * unit, g.w * unit, g.h * unit}) / unit : 0;
+        lazy = lost || (g.known && g.shown && up > 0 && gamemem::cornerMoved() && g.went < up / 2) ? lazy + 0.1 : 0;  // the game takes no notice
+        if (g.known && g.shown && up > 0 && g.went > up / 2) fails = 0;
+        static float logged = 0, went = 0;
+        if (g.known && std::fabs(g.went - went) > 1 && told++ < 60) {
+            char text[80];
+            snprintf(text, sizeof text, "the bottom right corner is %.0f up now", g.went);
+            logText(text), went = g.went;
+        }
+        if (std::fabs(up - logged) > 1 && told++ < 60) {
+            char text[200];
+            snprintf(text, sizeof text, "the bottom right corner: %.0f up; in it %.0f,%.0f %.0f x %.0f, the HUD %.0f x %.0f, put back by the game %d times", up, g.x, g.y, g.w, g.h, g.hudW, g.hudH, gamemem::cornerUndone());
+            logText(text), logged = up;
+        }
+    }
+    const bool good = gamemem::setCorner(up, way);
+    static double since = 0;
+    since += dt;
+    if (since > 10) since = 0, undone = gamemem::cornerUndone();
+    static double bad = 0;
+    bad = good || !(up > 0) ? 0 : bad + dt;
+    const bool tug = gamemem::cornerUndone() - undone > 40, failed = gamemem::cornerFailed();
+    if (lazy <= 1.5 && bad <= 1 && !tug && !failed) return;
+    // This way doesn't work, or not now: the other one, and after both a rest
+    static int said = 0;
+    if (said++ < 12) {
+        gamemem::CornerNumbers n{};
+        gamemem::cornerNumbers(n);
+        char text[340];
+        snprintf(text, sizeof text, "the bottom right corner: %s by its %s; margin %.0f, place %.0f, height %.0f, on the screen %.0f, flags %X, to do %X; the corner: stands %u, offset %.0f, slot %.0f, size %.0f, at %.0f", failed ? "the game's own function FAILED" : tug ? "the game keeps putting it back" : bad > 1 ? "it can't be moved" : "the game takes no notice",
+                 way == gamemem::Way::Margin ? "margin" : "place", n.below, n.y, n.height, n.screenY, n.flags, n.todo, n.align, n.offset, n.slot, n.size, n.cornerY);
+        logText(text);
+    }
+    gamemem::setCorner(0);
+    way = way == gamemem::Way::Margin ? gamemem::Way::Place : gamemem::Way::Margin;
+    off = failed || ++fails >= 20;  // no tug of war without end
+    lazy = bad = 0, up = 0, undone = gamemem::cornerUndone(), rests = fails % 2 ? 0.3 : 10;
+    if (off) logText("the bottom right corner: left alone now");
+}
 // For the log: which of its reasons hides the dial.
 const char* whyHidden() {
     const Reading& r = app.reading;
@@ -444,7 +509,7 @@ const char* whyHidden() {
     if (phoneOut()) return "the phone";
     if (noticeUp()) return "a text or a call";
     if (app.source.cinematic(r)) return r.idleCamera ? "the idle camera" : "a cinematic camera";
-    return cinema() ? "another camera" : g_inShop ? "a car shop" : nullptr;
+    return shopHides() ? "a car shop" : cinema() ? "another camera" : nullptr;
 }
 // Near a shop, what the game says about the building: the positions and that answer haven't been checked in the game.
 void writeShop() {
@@ -532,6 +597,7 @@ void sampleGame(double dt) {
     knowScooter(fresh);
     app.reading = fresh;
     g_inShop = g_shops.update(fresh.shop, fresh.shopMetres, fresh.speed, fresh.building);
+    g_visits = g_visit.update(dt, g_inShop, g_cinema && g_cinemaTrusted && !app.source.cinematic(fresh), fresh.speed, fresh.frozen);
     const Reading& r = app.reading;
     if (r.newVehicle) {
         g_gears.enter(r.gears, r.topMph);
@@ -718,9 +784,10 @@ void runTick(double dt) {
     g_phoneTrusted = g_phoneTrusted || r.phone == 0;
     const Config& c = app.store.config();
     const bool open = panel::isOpen(), clean = (state & KEROSENE_STATE_CLEAN_MODE) != 0;
-    app.hidden = g_hide.update(dt, app.source.blank(r) || app.source.paused(r) || gameMenu() || app.source.cutscene(r) || padMenu() || phoneOut() || noticeUp() || cinema() || g_inShop);
+    app.hidden = g_hide.update(dt, app.source.blank(r) || app.source.paused(r) || gameMenu() || app.source.cutscene(r) || padMenu() || phoneOut() || noticeUp() || cinema() || shopHides());
     app.dialWanted = c.show && (open || (r.inVehicle && !app.hidden));  // with our panel open it stays, to be placed
     showDial(dt, clean, open);
+    moveRaceInfo(dt, app.dialWanted && !clean && g_widgetOn);
     watchFlags(dt, menuOpen);
     if (g_keyNoticeDue && r.player) {
         g_keyNoticeDue = false;
@@ -866,7 +933,7 @@ static int32_t start(const KeroseneApiV1* api, const KeroseneApiV1* menu) {
     app.api = api;
     panel::reset();
     dial::reset();
-    g_gears = GearBox(), g_revs = RevEstimate(), g_revCheck = RevCheck(), g_garage = Garage(), g_axis = AxisSlide(), g_hide = HideGate(), g_shops = ShopWatch(), g_inShop = false, g_shopLogged.clear(), g_shopNotes = 0, g_letGo = LetGo();
+    g_gears = GearBox(), g_revs = RevEstimate(), g_revCheck = RevCheck(), g_garage = Garage(), g_axis = AxisSlide(), g_hide = HideGate(), g_shops = ShopWatch(), g_visit = ShopVisit(), g_inShop = g_visits = false, g_shopLogged.clear(), g_shopNotes = 0, g_letGo = LetGo();
     g_engine = {}, g_trust = MemoryTrust(), g_left = g_right = Blinker(), g_menus = g_menusTrusted = 0, g_cinema = g_cinemaTrusted = g_phoneTrusted = g_noticesTrusted = false, g_notices = -1;
     g_widgetOn = true, g_widgetIn = 0, g_lights.clear(), g_whyLogged = nullptr, g_gearLogged = 99, g_typeLogged = -1, g_notes = g_ignoredKeys = 0;
     g_openKey = KeyWatch(), g_unheardSaid = false;

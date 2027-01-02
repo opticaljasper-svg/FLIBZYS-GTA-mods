@@ -97,7 +97,7 @@ constexpr bool anywhereAlike(uint64_t key) { return key == 0x65A46D35B8A9CFADull
 constexpr uint64_t kRiata = 0x1798B68C10F9C5D6ull;
 constexpr double kRiataInCity = .25;
 constexpr uint64_t kCheetah = 0xA7F6AF9F0637077Cull;  // the '95 one: the game has it in lists of its own for the rich too, so what holds it back there is a long rest
-constexpr uint64_t kSirius = 0x72439F02BA1A9AC3ull;  // none more while two are around
+constexpr uint64_t kSirius = 0x72439F02BA1A9AC3ull;  // "i shouldnt see three at the same stop": none more while two are around
 
 // Buses that take passengers or serve the airport: with nothing but Patriots on those still run (2026-12-25), the vans don't.
 constexpr uint64_t kBuses[] = {0x684A6B97B6B0AC27ull, 0x49BCB0CD2D5CEE43ull, 0xEEBAE6AD3830E800ull, 0x8FDCF2BD589C7CA0ull};  // bus2, coach, airbus, rentalbus
@@ -626,8 +626,8 @@ private:
 
 // What really drives and stands around, and what follows from it. The lists only say what the game may choose: it goes on with what it has loaded, and has
 // lists the mod leaves alone. So the part of the mod's cars is measured on the roads, and the lists get more or fewer of them until it is what the settings
-// ask for; and a model that there are enough of is kept off for a while.
-// Those already there stay until the player is away.
+// ask for; and a model that there are enough of is kept off for a while (2026-12-25: "I dont want to see duplicates super often but it would still
+// make sense for common cars to show up a little bit more"). Those already there stay until the player is away.
 class Streets {
 public:
     struct Car { uint64_t key; bool driven; };

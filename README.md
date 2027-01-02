@@ -2,13 +2,15 @@
 
 Mods for GTA VI story mode. Pick one, download the zip, and follow the install steps on its page. After that, the mods keep themselves up to date.
 
+All three are tested on **VODKA Continued**, **Darner**, **Suspect Native** and **Victory NVIDIA**. VODKA has all they need; the other three need VISE added.
+
 ## Vice Speedometer
 
 [![Vice Speedometer](vice-speedometer/thumbnail.png)](vice-speedometer/README.md)
 
 Working gauges and a fully functional odometer for cars, motorcycles, boats, planes, helicopters, bicycles and more.
 
-**[Download 2.6.2](vice-speedometer/Vice-Speedometer-2.6.2.zip?raw=true)** · [About and install steps](vice-speedometer/README.md) · [What's new](vice-speedometer/CHANGELOG.md) · [Source code](vice-speedometer/source)
+**[Download 2.6.3](vice-speedometer/Vice-Speedometer-2.6.3.zip?raw=true)** · [About and install steps](vice-speedometer/README.md) · [What's new](vice-speedometer/CHANGELOG.md) · [Source code](vice-speedometer/source)
 
 ## FLIBZY's Total Traffic Controller
 
@@ -16,7 +18,7 @@ Working gauges and a fully functional odometer for cars, motorcycles, boats, pla
 
 You decide what's on the road, from empty streets to a flood. With 39 extra vehicles the game never puts in traffic by itself, and Nothin' but Patriots.
 
-**[Download 1.0.2](total-traffic-controller/Total-Traffic-Controller-1.0.2.zip?raw=true)** · [About and install steps](total-traffic-controller/README.md) · [What's new](total-traffic-controller/CHANGELOG.md) · [Source code](total-traffic-controller/source)
+**[Download 1.0.3](total-traffic-controller/Total-Traffic-Controller-1.0.3.zip?raw=true)** · [About and install steps](total-traffic-controller/README.md) · [What's new](total-traffic-controller/CHANGELOG.md) · [Source code](total-traffic-controller/source)
 
 ## FLIBZY's Unlocked Menu Framerate
 
@@ -24,7 +26,7 @@ You decide what's on the road, from empty streets to a flood. With 39 extra vehi
 
 Smooth pause menu and map, even with a frame rate limit. Your own limit comes back when you close them. Nothing to set up.
 
-**[Download 1.1](unlocked-menu-framerate/Unlocked-Menu-Framerate-1.1.zip?raw=true)** · [About and install steps](unlocked-menu-framerate/README.md) · [What's new](unlocked-menu-framerate/CHANGELOG.md) · [Source code](unlocked-menu-framerate/source)
+**[Download 1.1.1](unlocked-menu-framerate/Unlocked-Menu-Framerate-1.1.1.zip?raw=true)** · [About and install steps](unlocked-menu-framerate/README.md) · [What's new](unlocked-menu-framerate/CHANGELOG.md) · [Source code](unlocked-menu-framerate/source)
 
 ---
 

@@ -1,3 +1,12 @@
+# FLIBZY's Unlocked Menu Framerate 1.1.1 - Patch Notes
+
+- Fixed: with VODKA Continued's Native renderer, the menus could stay at the game's own 30 frames a second. 1.1 said it worked there, but it didn't always
+- Now also tested on Darner, Suspect Native and Victory NVIDIA, next to VODKA Continued
+
+**Updating from 1.1:** the mod does that by itself. By hand: close the game and replace `menuframerate.asi`.
+
+---
+
 # FLIBZY's Unlocked Menu Framerate 1.1 - Patch Notes
 
 - Works with both renderers of VODKA Continued: Legacy and the new Native

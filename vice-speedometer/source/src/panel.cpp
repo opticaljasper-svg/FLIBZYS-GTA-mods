@@ -73,7 +73,8 @@ constexpr uint32_t kMouseBit = 1u << 31;
 constexpr double kIdleLimit = 60;
 constexpr double kPickLimit = 8;  // waiting for a new key or buttons
 
-enum Drag { NoDrag, DragX, DragY, DragScale, DragOpacity, DragDial };
+enum Drag { NoDrag, DragX, DragY, DragScale, DragOpacity, DragDial };  // the first four in the order of their rows: clickRow reckons with it
+static_assert(RowY - RowX == DragY - DragX && RowScale - RowX == DragScale - DragX && RowOpacity - RowX == DragOpacity - DragX);
 
 struct State {
     bool open = false, right = false;

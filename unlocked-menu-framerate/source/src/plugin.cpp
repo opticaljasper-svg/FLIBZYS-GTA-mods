@@ -13,7 +13,7 @@
 
 #include <tlhelp32.h>
 
-#define MOD_VERSION "1.1"
+#define MOD_VERSION "1.1.1"
 
 namespace mf {
 namespace {
@@ -79,6 +79,8 @@ uint32_t others() {
 // ---------- VODKA: its cap ----------
 // Legacy: a state and two functions of VODKA's program. Native: one number in a library beside it, asked again for every frame
 uintptr_t g_set = 0, g_giveBack = 0, g_state0 = 0, g_most = 0;
+uintptr_t g_ask = 0, g_data = 0;  // Native: the function that reads the number, and where VODKA's own numbers are
+size_t g_dataSize = 0;
 struct Module {
     uintptr_t code = 0, data = 0;
     size_t codeSize = 0, dataSize = 0;
@@ -121,12 +123,12 @@ bool legacyIn(const Module& m) {
     return true;
 }
 bool nativeIn(const Module& m) {
-    size_t most = 0;
+    size_t most = 0, ask = 0;
     MEMORY_BASIC_INFORMATION page = {};
-    if (!searchNative(reinterpret_cast<const uint8_t*>(m.code), m.codeSize, most) || !inData(m, m.code + most, 4)) return false;
+    if (!searchNative(reinterpret_cast<const uint8_t*>(m.code), m.codeSize, most, &ask) || !inData(m, m.code + most, 4)) return false;
     if (!VirtualQuery(reinterpret_cast<const void*>(m.code + most), &page, sizeof page) || page.State != MEM_COMMIT || ((page.Protect & 0xFF) != PAGE_READWRITE && (page.Protect & 0xFF) != PAGE_WRITECOPY) || (page.Protect & PAGE_GUARD)) return false;  // WRITECOPY: nobody has written there yet
-    g_most = m.code + most;
-    say("VODKA's Native renderer");
+    g_most = m.code + most, g_ask = ask ? m.code + ask : 0, g_data = (m.data + 7) & ~uintptr_t{7}, g_dataSize = m.dataSize - 8;
+    say("a Native renderer: its frame rate limit was found");
     return true;
 }
 bool keep(const Module& m) {  // loaded as long as the game runs
@@ -161,6 +163,47 @@ bool findCap() {
         scriptWait(0);  // a frame between them
     }
     return false;
+}
+// Native's frame clock: VODKA, or the port, keeps its address among its own numbers. Known by the address of that function in it, which nothing else there has
+constexpr uintptr_t kAskAts[] = {0xB0, 0x58, 0x68};       // the function: in VODKA 1.1.5 and Darner's native mode; in Victory 1.1.0 and Suspect 3.3.0, alone or with two counts before it
+constexpr uintptr_t kAskedAfter = 0x38, kUsedAfter = 0x48;  // from there: s and ns (+8) asked for, and in use
+uintptr_t g_askAt = kAskAts[0];
+uintptr_t g_holder = 0;                                                               // where its address is kept
+uintptr_t frameClock() {
+    uintptr_t at = 0, function = 0;
+    return g_holder && get(g_holder, at) && !(at & 7) && get(at + g_askAt, function) && function == g_ask ? at : 0;
+}
+bool findClock() {  // on the mod's own thread: some milliseconds
+    if (!g_ask || frameClock()) return g_ask != 0;
+    g_holder = 0;
+    uintptr_t one = 0, holder = 0;
+    uintptr_t part[512];
+    for (size_t i = 0; i + sizeof part <= g_dataSize; i += sizeof part) {
+        SIZE_T read = 0;
+        if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(g_data + i), part, sizeof part, &read) || read != sizeof part) continue;
+        for (size_t k = 0; k < 512; k++) {
+            uintptr_t where[(0xB0 - 0x58) / 8 + 1];  // from the nearest of them to the farthest
+            if (part[k] < 0x10000 || part[k] >= 0x7FFFFFFF0000 || (part[k] & 7) || !get(part[k] + 0x58, where)) continue;
+            uintptr_t at = 0;
+            for (const uintptr_t a : kAskAts) if (where[(a - 0x58) / 8] == g_ask) at = a;
+            if (!at) continue;
+            if (one && one + g_askAt != part[k] + at) return false;  // two of them: neither is touched
+            one = part[k], holder = g_data + i + k * 8, g_askAt = at;
+        }
+    }
+    g_holder = holder;
+    return one != 0;
+}
+bool readPace(Pace& p) {
+    const uintptr_t c = frameClock();
+    return c && get(c + g_askAt + kAskedAfter, p.askedS) && get(c + g_askAt + kAskedAfter + 8, p.askedNs) && get(c + g_askAt + kUsedAfter, p.usedS) && get(c + g_askAt + kUsedAfter + 8, p.usedNs);
+}
+bool swapAsked(uint32_t from, uint32_t to) {
+    const uintptr_t c = frameClock();
+    if (!c) return false;
+    __try {
+        return InterlockedCompareExchange(reinterpret_cast<volatile LONG*>(c + g_askAt + kAskedAfter + 8), static_cast<LONG>(to), static_cast<LONG>(from)) == static_cast<LONG>(from);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 uint32_t g_seen = 0;  // Native: what the number was when it was read last
 bool readCap(Cap& c) {
@@ -209,6 +252,8 @@ uint32_t screenRate() {
     return EnumDisplaySettingsW(ours ? on.szDevice : nullptr, ENUM_CURRENT_SETTINGS, &mode) ? mode.dmDisplayFrequency : 60;
 }
 
+std::atomic<bool> g_counting{false};    // the script counts the game's frames: VODKA's own numbers only say what it aims at (+0xE0 is a place in time, not a count)
+std::atomic<uint32_t> g_frames{0};
 std::atomic<const char*> g_trouble{nullptr};  // what the thread found wrong, said by the script
 
 void watch() {
@@ -216,8 +261,13 @@ void watch() {
     r.read = readCap, r.set = setCap, r.giveBack = giveBack;
     Clock clock;
     clock.read = readStep, clock.write = writeStep;
-    bool toldClock = false;
-    int lines = 100, last = 0, checkIn = 0;
+    Asked asked;
+    asked.read = readPace, asked.swap = swapAsked;
+    bool toldClock = false, toldPace = false;
+    uint32_t framesFrom = 0;
+    ULONGLONG since = 0;  // the real frames are counted from here
+    constexpr int kCount = 20;
+    int lines = 100, last = 0, checkIn = 0, searches = 3;
     uint32_t flags = others();
     for (bool going = true, open = false; going || (r.before() && last++ < 10);) {  // at the end some more tries, were it not readable just then
         if (!going) Sleep(5);
@@ -242,7 +292,27 @@ void watch() {
         else if (event == Raiser::TheirsNow) {
             Cap c;
             clock.back(readCap(c) && c.mine ? c.fps : 0);
-        } else clock.back();
+        }
+        const bool paceBefore = asked.lifted();
+        if (g_most) {
+            // Also with nothing to raise in F10 (Sync, or a limit as high as the screen's): the game's own time is the one that counts then
+            const bool lift = menu && going && ready && !r.broken() && !r.left();
+            if (opened && lift && searches > 0) {
+                if (findClock()) searches = 3;
+                else if (--searches, !std::exchange(toldPace, true)) say("the frame clock wasn't found: the game's own limit stays");
+            }
+            if (lift) {
+                Cap c;
+                const uint32_t fps = std::max(target(rate), readCap(c) && c.mine ? c.fps : 0u);
+                asked.lift(fps);
+                if (!r.before() && asked.lifted()) {
+                    if (clock.raised()) clock.keep();
+                    else clock.raise(fps);
+                }
+                if (!paceBefore && asked.lifted()) snprintf(text, sizeof text, "the game itself asked for %.2f ms a frame: lifted too", asked.theirs() / 1e6), say(text), *text = 0;
+            } else asked.back();
+        }
+        if (!r.before() && !asked.lifted()) clock.back();
         switch (event) {
             case Raiser::Raised: snprintf(text, sizeof text, "menu open: cap %u -> %u (screen %u)", r.before(), r.raisedTo(), rate); break;
             case Raiser::PutBack: snprintf(text, sizeof text, "cap back: %u -> %u", raised, before); break;
@@ -251,18 +321,27 @@ void watch() {
             case Raiser::Nothing: break;
         }
         if (*text) say(text);
-        if (raised != r.raisedTo()) checkIn = 4;  // a moment later: whether VODKA has kept it, or the game has asked for its own time
-        else if (checkIn && !--checkIn) {
+        if (raised != r.raisedTo() || paceBefore != asked.lifted()) checkIn = kCount + 8, g_counting = true;  // a moment later: whether VODKA has kept it, or the game has asked for its own time
+        else if (checkIn && --checkIn == kCount) framesFrom = g_frames, since = GetTickCount64();
+        else if (checkIn == 1) {
+            checkIn = 0, g_counting = false;
+            const ULONGLONG ms = GetTickCount64() - since;
+            const double frames = ms ? (g_frames - framesFrom) * 1000.0 / static_cast<double>(ms) : 0;
             Cap c;
             float step = 0;
             readStep(step);
-            if (readCap(c)) snprintf(text, sizeof text, "now: cap %u, %.2f ms a frame, the game's clock %.2f ms", c.mine ? c.fps : c.own, static_cast<double>(c.s) * 1000 + c.ns / 1e6, step * 1000.0), say(text);
+            if (!readCap(c)) continue;
+            Pace p;
+            if (frames < 5) snprintf(text, sizeof text, "now: cap %u, %.2f ms a frame in use, the game's clock %.2f ms; the game's scripts rest here, so its frames can't be counted", c.mine ? c.fps : c.own, g_most && readPace(p) ? static_cast<double>(p.usedS) * 1000 + p.usedNs / 1e6 : static_cast<double>(c.s) * 1000 + c.ns / 1e6, step * 1000.0);
+            else if (g_most && readPace(p)) snprintf(text, sizeof text, "now: cap %u, %.2f ms a frame in use, the game's clock %.2f ms; the game made %.0f frames a second", c.mine ? c.fps : c.own, static_cast<double>(p.usedS) * 1000 + p.usedNs / 1e6, step * 1000.0, frames);
+            else snprintf(text, sizeof text, "now: cap %u, %.2f ms a frame, the game's clock %.2f ms; the game made %.0f frames a second", c.mine ? c.fps : c.own, static_cast<double>(c.s) * 1000 + c.ns / 1e6, step * 1000.0, frames);
+            say(text);
         }
     }
     r.lastTry();  // never readable: back all the same
-    for (int i = 0; i < 10 && clock.raised(); i++) {
+    for (int i = 0; i < 10 && (clock.raised() || asked.lifted()); i++) {
         if (i) Sleep(5);
-        clock.back();
+        clock.back(), asked.back();
     }
 }
 // Holds the mod loaded until it is done: nobody may wait for a thread while mods are being reloaded
@@ -288,11 +367,11 @@ void main() {
     if (why) snprintf(text, sizeof text, "loaded " MOD_VERSION ", but %s: it changes nothing", why);
     else if (c.mine) snprintf(text, sizeof text, "loaded " MOD_VERSION ", ready: cap %u", c.fps);
     else if (c.own) snprintf(text, sizeof text, "loaded " MOD_VERSION ", ready: the game's own cap, %u", c.own);
-    else snprintf(text, sizeof text, "loaded " MOD_VERSION ", ready: no frame rate limit in F10, nothing to lift for now");
+    else snprintf(text, sizeof text, "loaded " MOD_VERSION ", ready: no frame rate limit in F10%s", g_most ? "" : ", nothing to lift for now");
     say(text);
     snprintf(text, sizeof text, "It can't work here: %s.", why ? why : "");
     toast::loaded(MOD_VERSION, why ? text : nullptr);
-    for (;; scriptWait(1000))  // all else is on its own thread
+    for (;; scriptWait(g_counting ? 0 : 200), g_frames++)  // all else is on its own thread. 0: once every frame
         if (const char* trouble = g_trouble.exchange(nullptr)) toast::loaded(MOD_VERSION, trouble);
 }
 // Before a reload, on the script thread: only tells the thread, which puts the cap back

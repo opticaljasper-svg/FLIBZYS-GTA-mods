@@ -1,3 +1,15 @@
+# Vice Speedometer 2.6.3 - Patch Notes
+
+- In a race, the game's race info at the bottom right moves up to just above the speedometer when they would be in each other's way, and goes back after
+- Stays on the screen when you drive near a mod shop. It hides once you're in the shop's menu
+- Stays hidden for as long as your phone is out
+- The button combo now only works when you hold R3 (RS) first and then press the d-pad, so the game's own car info shortcut no longer opens the settings
+- Now also tested on Darner, Suspect Native and Victory NVIDIA, next to VODKA Continued
+
+**Updating from 2.6.1 or 2.6.2:** the mod does that by itself. By hand: close the game and replace `vicespeedo.asi` and `vicespeedomenu.asi`. Keep the `Speedometer` folder: it holds your settings and miles.
+
+---
+
 # Vice Speedometer 2.6.2 - Patch Notes
 
 - PlayStation controllers work properly again in VISE Plugins in the pause menu: most button presses were ignored there

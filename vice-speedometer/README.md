@@ -2,7 +2,7 @@
 
 ![Vice Speedometer](thumbnail.png)
 
-**[Download 2.6.2](Vice-Speedometer-2.6.2.zip?raw=true)** · [What's new](CHANGELOG.md)
+**[Download 2.6.3](Vice-Speedometer-2.6.3.zip?raw=true)** · [What's new](CHANGELOG.md)
 
 Working gauges and a fully functional odometer for GTA VI story mode. Every vehicle has its own mileage, and it goes up as you drive. Twelve styles for cars, motorcycles, boats, planes, helicopters, bicycles and more.
 
@@ -69,7 +69,7 @@ The Digital Vice and The Mechanical Vice also have their own versions for boats,
 - Choose your own key or button combo to open the settings
 - Works at any resolution, including 4K and ultrawide
 
-It hides by itself in menus, cutscenes, cinematic cameras, mod shops and Pay 'n' Sprays, while your phone is out, and when a text or a call would be behind it.
+It hides by itself in menus, cutscenes, cinematic cameras, mod shops and Pay 'n' Sprays, while your phone is out, and when a text or a call would be behind it. In a race, the game's race info moves up when the speedometer would be in its way.
 
 ## Coming in 3.0
 
@@ -78,7 +78,9 @@ Version 3.0 is on the way, and it's all about the manufacturers. Different brand
 ## What you need
 
 - GTA VI 1.0.2.1, story mode, offline
-- Works on VODKA Continued, which includes ViceHook and VISE (the setup it is tested on)
+- One of these builds of the game:
+  - **VODKA Continued**, with either renderer, Native or Legacy. This is the one the mod is made on, and it includes ViceHook and VISE
+  - **Darner**, **Suspect Native** (3.3.0) or **Victory NVIDIA** (1.1.0), with [VISE](https://github.com/letilav0/VISE) added. Tested with VISE 1.2.5
 - VISE 0.9.8 or newer for the pause menu entry
 - Kerosene is optional. With 0.13.5 or newer, the settings also appear in its menu.
 
@@ -88,6 +90,8 @@ Version 3.0 is on the way, and it's all about the manufacturers. Different brand
 2. Press Windows + R, paste `%LOCALAPPDATA%\VODKA\plugins` and press Enter.
 3. Copy `vicespeedo.asi` and `vicespeedomenu.asi` into that folder. If you had version 1.0, delete the old `Speedometer.asi`, but keep the `Speedometer` folder: it holds your settings and miles.
 4. Start the game and get into a car.
+
+**On Darner, Suspect or Victory:** install [VISE](https://github.com/letilav0/VISE) there first. Then copy the mod's files into the `plugins` folder next to VISE's own files (`vise_core.dll`), which is inside the build's `native` folder.
 
 To remove the mod, delete those two files.
 

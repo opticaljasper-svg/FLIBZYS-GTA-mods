@@ -1,3 +1,13 @@
+# FLIBZY's Total Traffic Controller 1.0.3 - Patch Notes
+
+- The button combo now only works when you hold R3 (RS) first and then press the d-pad, so the game's own shortcut with those buttons no longer opens the settings
+- A bit lighter on the processor
+- Now also tested on Darner, Suspect Native and Victory NVIDIA, next to VODKA Continued
+
+**Updating from 1.0.1 or 1.0.2:** the mod does that by itself. By hand: close the game and replace `totaltrafficcontroller.asi` and `totaltrafficcontrollermenu.asi`. Your settings stay.
+
+---
+
 # FLIBZY's Total Traffic Controller 1.0.2 - Patch Notes
 
 - PlayStation controllers work properly again in VISE Plugins in the pause menu: most button presses were ignored there

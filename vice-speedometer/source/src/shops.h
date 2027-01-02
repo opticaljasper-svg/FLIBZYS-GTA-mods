@@ -74,4 +74,24 @@ private:
     bool in_ = false, outsideSeen_ = false;
 };
 
+// Whether the player uses the shop, rather than being beside it: from its own camera as the car rolls in, through the menu, where the camera counts as the
+// player's again, to its camera as the car rolls out (seen at Whisler Motorsport, 2026-12-29). Over when the car is away or the player drives.
+class ShopVisit {
+public:
+    static constexpr float kDrives = 2;    // m/s
+    static constexpr double kSeen = 0.2, kFor = 0.3, kAway = 0.5;  // seconds; SEEN: the camera is a turn late, so as a stunt camera ends it looks like the shop's
+    bool update(double dt, bool inShop, bool camera, float speed, bool frozen) {
+        dt = dt < 0.1 ? dt : 0.1;  // one slow frame decides nothing
+        away_ = inShop ? 0 : away_ + dt;  // nor does one missed answer about the building
+        seen_ = inShop && camera ? seen_ + dt : 0;
+        if (seen_ > 0) return driven_ = 0, on_ = on_ || seen_ >= kSeen;
+        driven_ = speed > kDrives && !frozen ? driven_ + dt : 0;
+        return on_ = on_ && driven_ < kFor && away_ < kAway;
+    }
+
+private:
+    bool on_ = false;
+    double seen_ = 0, driven_ = 0, away_ = 0;
+};
+
 }  // namespace sp

@@ -35,7 +35,7 @@
 
 #define MOD_ID "flibzy.totaltrafficcontroller"
 #define MOD_NAME "FLIBZY's Total Traffic Controller"
-#define MOD_VERSION "1.0.2"
+#define MOD_VERSION "1.0.3"
 
 #ifdef VT_TESTS
 uint64_t testTime();
@@ -1709,6 +1709,7 @@ struct Amount {
     float full, room;          // so many in the list, and no more than Normal is asked for; with ROOM less, still all of it
     float allowed = 1, times = 1;
     int before = kUsual;
+    bool can = false;          // the game has NOW
 };
 void askFor(Amount& a, int amount, float most, float seconds) {
     const float full = static_cast<float>(amount) / 100, cap = std::max(1.0f, full);
@@ -1717,7 +1718,7 @@ void askFor(Amount& a, int amount, float most, float seconds) {
     if (amount > kUsual) aim = 1 + (std::min(full, most) - 1) * std::clamp((a.full - static_cast<float>(g_vehicles)) / a.room, 0.0f, 1.0f);
     const float step = seconds / 2;
     a.times = std::exchange(a.before, amount) != amount || amount <= kUsual ? aim : std::clamp(aim, a.times - step, a.times + step);
-    if (amount != kUsual && nativeExists(a.now)) vh::invoke<void>(a.now, a.times);
+    if (amount != kUsual && (a.can || (a.can = nativeExists(a.now) != FALSE))) vh::invoke<void>(a.now, a.times);
 }
 void ownTraffic() {
     constexpr uint64_t kOnRoads = 0x48E24B3273B0167Dull;
@@ -1828,6 +1829,10 @@ bool stillThere(const Vehicle& car, float* power = nullptr) {
 void tuneUp() {
     constexpr uint64_t kPower = 0xAD41E5E73182066Bull;  // SET_VEHICLE_CHEAT_POWER_INCREASE: so much of its own on top, 0 is none (read in the game, 2026-12-27: the pull is multiplied by 1 + it)
     static const bool can = nativeExists(kPower) != FALSE;
+    // Only a Patriot needs it every frame: in anything else, ten times a second is enough to see the player get into one
+    static uint64_t next = 0;
+    if (const uint64_t at = VT_NOW(); !g_drive.patriot && !g_drive.held && !g_leftBehind.car.valid() && at < next && at + 1000 >= next) return;
+    else next = at + 100;
     const auto power = [&](const Vehicle& on, float times) { if (can) vh::invoke<void>(kPower, on, times); };
     const Ped me = PLAYER::PLAYER_PED_ID();
     if (!exists(me) || yes(ENTITY::IS_ENTITY_DEAD(me)) || yes(DLC::GET_IS_LOADING_SCREEN_ACTIVE()) || yes(vh::invoke<BOOL>(kFaded)) || yes(vh::invoke<BOOL>(kCutscene))) return void(g_leftBehind.until = VT_NOW() + 5000);

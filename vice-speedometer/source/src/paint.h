@@ -88,9 +88,6 @@ struct Paint {
         const float radius = kArcRadiusIsOuterEdge ? r1 : (r0 + r1) / 2;
         api->draw_arc(api->context, x(cx), y(cy), radius * s, (r1 - r0) * s, from, to, c(color));
     }
-    void pie(float cx, float cy, float radius, float from, float to, uint32_t color) const {
-        api->draw_arc(api->context, x(cx), y(cy), radius * s, 0, from, to, c(color));
-    }
     // With the dark edge, as see-through as the text.
     void edged(float tx, float ty, const char* utf8, float size, uint32_t color, uint32_t flags, float heavier = 0) const {
         KeroTextStyleV1 style = KEROSENE_TEXT_STYLE(size * s, c(color));
@@ -106,12 +103,6 @@ struct Paint {
         if (heavier > 0) style.flags |= KEROSENE_TEXT_OUTLINE, style.effect_color = style.color, style.effect_size = heavier * s;
         else if (outline > 0) style.flags |= KEROSENE_TEXT_OUTLINE, style.effect_color = c(dark(0.6f * outline * static_cast<float>(color & 0xFF) / 255)), style.effect_size = kEdge * s;
         api->draw_text_ex(api->context, x(tx), y(ty), utf8, &style);
-    }
-    void image(KeroTexture texture, float ix, float iy, float w, float h, float opacity) const {
-        if (texture) api->draw_image(api->context, texture, x(ix), y(iy), w * s, h * s, std::clamp(opacity, 0.0f, 1.0f) * dim);
-    }
-    void glow(KeroTexture texture, float cx, float cy, float size, uint32_t color) const {
-        if (texture) api->draw_image_glow(api->context, texture, x(cx - size / 2), y(cy - size / 2), size * s, size * s, c(color));
     }
 };
 

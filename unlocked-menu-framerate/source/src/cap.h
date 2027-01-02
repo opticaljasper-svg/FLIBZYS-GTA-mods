@@ -19,7 +19,9 @@ struct Function { uint32_t begin, end; };
 bool searchByWork(const uint8_t* code, size_t size, const Function* functions, size_t count, Found& out);
 // VODKA's other renderer, Native: there the player's cap is one number, asked again for every frame. Read by a function of its own, (is there one, how many), whose
 // address goes to the frame clock next to the length of a sixtieth of a second. MOST: where the number is, from the start of CODE. FALSE: not there exactly once
-bool searchNative(const uint8_t* code, size_t size, size_t& most);
+// Darner and the ports made from it (Victory, Suspect) have the same clock, but there that function does more: it first asks whether the game rests (then 5 a second), and takes
+// the least of the player's number, the screen's and the one for another window in front. The player's is the first of its list ([rsp+3Ch])
+bool searchNative(const uint8_t* code, size_t size, size_t& most, size_t* ask = nullptr);  // ASK: where that function is; 0: there are several
 // Whether the numbers there are what they should be for that function. The time may be longer than the cap asks for: the game can ask for 1/30 s itself, and
 // then the longer one counts (0xCC7BD0)
 bool sensible(const Cap& c);
@@ -38,12 +40,14 @@ public:
     uint32_t before() const { return m_before; }  // what goes back; 0: nothing is raised
     uint32_t raisedTo() const { return m_ours; }
     bool broken() const { return m_broken; }
+    bool left() const { return m_left; }  // the player chose in F10 with this menu open: nothing is lifted until it is closed
     void lastTry() { if (m_before) putBack(); }
 
 private:
     bool putBack() { return m_own ? giveBack(m_before) : set(m_before); }
     uint32_t m_before = 0, m_ours = 0;
     bool m_own = false;     // what goes back is the game's own cap, not a choice of the player's
+    int64_t m_chosen = -1;  // what F10 had when this menu was first looked at; 0: no number, -1: not looked yet
     bool m_left = false;    // the player chose another cap in this menu: theirs, until it is closed
     bool m_broken = false;
     int m_bad = 0;
@@ -63,6 +67,25 @@ public:
 
 private:
     float m_theirs = 0, m_ours = 0;
+};
+
+// Native has a second limit: the time for a frame the game itself has asked for. From 1/60 s and a bit on, the longer of the two counts (0x240DB0), so with the
+// game at 1/30 s the player's cap alone changes nothing. Seen 2026-12-31: cap 146, asked 33333 us, in use 33333 us. So that one goes down and back as well.
+struct Pace { uint64_t askedS = 0; uint32_t askedNs = 0; uint64_t usedS = 0; uint32_t usedNs = 0; };
+// Without a number in F10 (Sync, no limit) the game's time alone counts, whatever it is. So it becomes one picture of the screen's, in every case.
+bool sensiblePace(const Pace& p);           // numbers that can be those times
+uint32_t oursFor(uint32_t fps);             // ns for so many frames a second; never whole microseconds, which is all the game asks for, so that it is told from the game's
+class Asked {
+public:
+    bool (*read)(Pace& out) = nullptr;
+    bool (*swap)(uint32_t from, uint32_t to) = nullptr;  // the asked ns, only if it is still FROM. FALSE: it couldn't be written to
+    void lift(uint32_t fps);                             // as long as a menu is open: the game may ask again meanwhile, and that one goes back then
+    void back();
+    bool lifted() const { return m_theirs != 0; }
+    uint32_t theirs() const { return m_theirs; }
+
+private:
+    uint32_t m_theirs = 0, m_ours = 0;
 };
 
 }  // namespace mf

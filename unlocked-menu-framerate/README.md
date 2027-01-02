@@ -2,7 +2,7 @@
 
 ![FLIBZY's Unlocked Menu Framerate](thumbnail.png)
 
-**[Download 1.1](Unlocked-Menu-Framerate-1.1.zip?raw=true)** · [What's new](CHANGELOG.md)
+**[Download 1.1.1](Unlocked-Menu-Framerate-1.1.1.zip?raw=true)** · [What's new](CHANGELOG.md)
 
 Smooth menus, even with a frame rate limit.
 
@@ -18,7 +18,9 @@ If you cap your framerate to keep the game steady, the pause menu and the map ar
 ## What you need
 
 - GTA VI 1.0.2.1, offline story mode
-- VODKA Continued, with the ViceHook / VISE that comes with it. Both renderers work, Native and Legacy
+- One of these builds of the game:
+  - **VODKA Continued**, with either renderer, Native or Legacy. This is the one the mod is made on, and it includes ViceHook and VISE
+  - **Darner**, **Suspect Native** (3.3.0) or **Victory NVIDIA** (1.1.0), with [VISE](https://github.com/letilav0/VISE) added. Tested with VISE 1.2.5
 
 ## How to install
 
@@ -26,6 +28,8 @@ If you cap your framerate to keep the game steady, the pause menu and the map ar
 2. Press **Windows + R**, paste `%LOCALAPPDATA%\VODKA\plugins` and press Enter.
 3. Copy `menuframerate.asi` from the zip into that folder.
 4. Start the game.
+
+**On Darner, Suspect or Victory:** install [VISE](https://github.com/letilav0/VISE) there first. Then copy the mod's files into the `plugins` folder next to VISE's own files (`vise_core.dll`), which is inside the build's `native` folder.
 
 **To remove it:** close the game and delete `menuframerate.asi`.
 
@@ -41,7 +45,7 @@ Nothing about you or your game is sent. GitHub sees your IP address, as any webs
 - V-Sync, or a limit set in your graphics card's own settings, still counts.
 - How smooth the menus get depends on what your PC can reach.
 - Don't use it together with another mod that changes the menu's frame rate.
-- With a game or VODKA version it doesn't know, it changes nothing and tells you so on the screen.
+- With a version of the game or of its build that it doesn't know, it changes nothing and tells you so on the screen.
 
 ## Source code
 

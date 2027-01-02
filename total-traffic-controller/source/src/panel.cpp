@@ -437,7 +437,7 @@ void watchOpeners(bool menuOpen) {
     const uint32_t two = openers.padOn ? static_cast<uint32_t>(openers.pad) : 0;
     if (!vk && !two) vk = kDefaultKey, mods = 0;  // or nothing would ever open it again
     const uint32_t now = g.pad.connected ? g.pad.buttons : 0, was = std::exchange(g.openWas, now);
-    bool hit = two && (now & two) == two && (was & two) != two;
+    bool hit = pressedTogether(two, now, was);
     // Both are buttons the panel is moved with: in there they do that, and Circle or CLOSE closes it.
     if (g.open && !(two & ~kPanelButtons)) hit = false;
     if (vk && !menuOpen) {

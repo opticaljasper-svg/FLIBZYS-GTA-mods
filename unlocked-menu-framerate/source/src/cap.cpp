@@ -139,7 +139,55 @@ bool searchByWork(const uint8_t* code, size_t size, const Function* functions, s
     return pairs == 1;
 }
 
-bool searchNative(const uint8_t* code, size_t size, size_t& most) {
+// Darner itself (its native mode, source 49ed215): the compiler has put the question whether the game rests into the function, which makes it long. It ends with
+// both answers side by side: 1 and 5, past the other one; or the number. The number it reads, or 0. FUNCTION ends at the first int 3 pair
+size_t restsInside(const uint8_t* code, size_t size, size_t f) {
+    constexpr size_t kMost = 0x600;
+    constexpr int kEnd[] = {0xB8, 1, 0, 0, 0, 0xBA, 5, 0, 0, 0, 0xEB, 0x0D,                                // mov eax, 1; mov edx, 5; jmp over the next four
+                            0x8B, 0x15, -1, -1, -1, -1, 0x31, 0xC0, 0x85, 0xD2, 0x0F, 0x95, 0xC0,          // mov edx, [most]; xor eax, eax; test edx, edx; setne al
+                            0x48, -1, 0xC4};                                                               // add rsp, ...: and out
+    constexpr size_t kLong = sizeof kEnd / sizeof *kEnd;
+    size_t there = 0;
+    for (size_t i = f; i + kLong <= size && i < f + kMost; i++) {
+        if (code[i] == 0xCC && code[i + 1] == 0xCC) break;
+        if (!sameBytes(code + i, kEnd)) continue;
+        if (there) return 0;
+        there = pointsTo(code, i + 12, 6, 2);
+    }
+    return there;
+}
+
+// The same question in Darner's family. The number it reads, or 0. Two shapes: a list of limits on the stack, or the number alone
+size_t portMost(const uint8_t* code, size_t size, size_t f) {
+    constexpr size_t kLength = 0x1C0;
+    if (size - f < kLength) return 0;
+    const uint8_t* p = code + f;
+    constexpr int kFive[] = {0xB8, 1, 0, 0, 0, 0xBA, 5, 0, 0, 0};  // mov eax, 1; mov edx, 5: it rests
+    size_t from = 0;
+    for (size_t i = 0; i < 24 && !from; i++) {  // call; test al, al; je or jne
+        if (p[i] != 0xE8 || p[i + 5] != 0x84 || p[i + 6] != 0xC0 || (p[i + 7] != 0x74 && p[i + 7] != 0x75)) continue;
+        const size_t rests = p[i + 7] == 0x74 ? i + 9 : i + 9 + p[i + 8];
+        if (rests + 10 > kLength || !sameBytes(p + rests, kFive)) return 0;
+        from = p[i + 7] == 0x74 ? i + 9 + p[i + 8] : i + 9;
+    }
+    if (!from) return restsInside(code, size, f);
+    for (size_t i = from; i <= from + 8 && i + 14 <= kLength; i++)
+        if (p[i] == 0x8B && p[i + 1] == 0x15 && p[i + 6] == 0x31 && p[i + 7] == 0xC0 && p[i + 8] == 0x85 && p[i + 9] == 0xD2 && p[i + 10] == 0x0F && p[i + 11] == 0x95 && p[i + 12] == 0xC0) return pointsTo(code, f + i, 6, 2);
+    for (size_t i = from; i + 4 <= kLength; i++) {
+        if (p[i] != 0x89 || (p[i + 1] & 0xC7) != 0x44 || p[i + 2] != 0x24 || p[i + 3] != 0x3C || (p[i - 1] & 0xF0) == 0x40) continue;  // mov [rsp+3Ch], REGISTER
+        const int reg = p[i + 1] >> 3 & 7;
+        size_t there = 0;
+        for (size_t k = from; k + 6 <= i; k++) {
+            if (p[k] != 0x8B || p[k + 1] != (5 | reg << 3) || (p[k - 1] & 0xF0) == 0x40) continue;
+            if (there) return 0;  // read twice: not as known
+            there = pointsTo(code, f + k, 6, 2);
+        }
+        return there;
+    }
+    return 0;
+}
+
+bool searchNative(const uint8_t* code, size_t size, size_t& most, size_t* ask) {
     constexpr int kAsk[] = {0x8B, 0x15, -1, -1, -1, -1, 0x31, 0xC0, 0x85, 0xD2, 0x0F, 0x95, 0xC0, 0xC3};  // mov edx, [most]; xor eax, eax; test edx, edx; setne al; ret
     constexpr int kAsk2[] = {0x31, 0xC0, 0x8B, 0x15, -1, -1, -1, -1, 0x85, 0xD2, 0x0F, 0x95, 0xC0, 0xC3};
     constexpr size_t kLength = sizeof kAsk / sizeof *kAsk, kNear = 512;
@@ -157,9 +205,10 @@ bool searchNative(const uint8_t* code, size_t size, size_t& most) {
             const size_t f = pointsTo(code, i, 7, 3);
             if (f >= size || size - f < kLength) continue;
             const size_t mov = sameBytes(code + f, kAsk) ? f : sameBytes(code + f, kAsk2) ? f + 2 : 0;
-            if (!mov) continue;
-            const size_t there = pointsTo(code, mov, 6, 2);
+            const size_t there = mov ? pointsTo(code, mov, 6, 2) : portMost(code, size, f);
+            if (!there) continue;
             if (found && there != most) return false;
+            if (ask) *ask = found && f != *ask ? 0 : f;
             most = there, found = 1;
         }
     }
@@ -190,7 +239,7 @@ uint32_t target(uint32_t refresh) {
 Raiser::Event Raiser::step(bool menu, bool wanted, uint32_t refresh) {
     Cap now;
     if (m_broken) return Nothing;
-    if (!menu) m_left = false;
+    if (!menu) m_left = false, m_chosen = -1;
     if (!m_before && !(menu && wanted && !m_left)) return Nothing;
     if (!read(now) || (!m_before && !sensible(now))) {
         // Read while VODKA was writing it: once more next time
@@ -207,6 +256,9 @@ Raiser::Event Raiser::step(bool menu, bool wanted, uint32_t refresh) {
         m_before = m_ours = 0;
         return done ? PutBack : (m_broken = true, Broken);
     }
+    const int64_t chosen = now.mine ? now.fps : 0;
+    if (m_chosen < 0) m_chosen = chosen;
+    else if (m_chosen != chosen) return m_left = true, TheirsNow;  // chosen in F10 while nothing was raised
     const uint32_t up = target(refresh);
     const uint32_t from = now.mine ? now.fps : now.own;
     if (!from || from >= up) return Nothing;
@@ -240,6 +292,28 @@ void Clock::back(uint32_t fps) {
     if (!read(v)) return;  // still raised: asked again at the next look
     if (v == m_ours && !write(m_theirs)) return;
     m_ours = m_theirs = 0;
+}
+
+bool sensiblePace(const Pace& p) {
+    const auto fits = [](uint64_t s, uint32_t ns) { return s <= 1 && ns < 1000000000 && s * 1000000000 + ns >= 1000000; };
+    return fits(p.askedS, p.askedNs) && fits(p.usedS, p.usedNs);
+}
+uint32_t oursFor(uint32_t fps) {
+    if (fps < 60 || fps > 1000) return 0;
+    const uint32_t ns = (1000000000 + fps / 2) / fps;
+    return ns % 1000 ? ns : ns - 1;
+}
+void Asked::lift(uint32_t fps) {
+    Pace p;
+    if (!m_theirs) m_ours = oursFor(fps);  // the same one until it is back
+    if (!m_ours || !read(p) || !sensiblePace(p) || p.askedS || p.askedNs <= m_ours) return;  // a whole second or more isn't a frame rate: left alone
+    if (swap(p.askedNs, m_ours)) m_theirs = p.askedNs;
+}
+void Asked::back() {
+    Pace p;
+    if (!m_theirs || !read(p)) return;  // not readable just now: asked again at the next look
+    if (p.askedNs == m_ours && !p.askedS && !swap(m_ours, m_theirs)) return;
+    m_theirs = 0;  // or the game has asked anew: that stays
 }
 
 }  // namespace mf

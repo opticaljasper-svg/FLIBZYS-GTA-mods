@@ -218,6 +218,13 @@ private:
 
 // What opens the settings panel: Windows key codes, and Kerosene's KEROSENE_MOD_* and KEROSENE_PAD_* bits.
 constexpr int kDefaultKey = 0x23, kDefaultPad = 0x0084;  // End; right stick click + d-pad left
+
+// Whether the two buttons were pressed just now. With one of the d-pad and one that isn't, the d-pad one comes last (or both at once):
+// the other way round belongs to the game, as Left and then the right stick click, which turns the page of the car's info in slow motion.
+constexpr bool pressedTogether(uint32_t two, uint32_t now, uint32_t was) {
+    const uint32_t dpad = two & 0xF, other = two & ~0xFu;
+    return two && (now & two) == two && (was & two) != two && !(dpad && other && (was & dpad));
+}
 // The right stick click is the one button that only looks behind. RB covers and fires from the car, LB is the weapon wheel,
 // the left stick click the horn and nitrous, and the others drive, fight or open something (VODKA's own descriptions).
 // Not Esc, Enter or the arrows, which the panel uses, nor the mouse's buttons or Shift, Ctrl, Alt and Windows alone.
@@ -712,6 +719,23 @@ inline bool covers(const Config& c, float width) {
     };
     if (!separate(c)) return in(Part::Both);
     return in(Part::Speed) || (hasPart(c, Part::Revs) && in(Part::Revs)) || (hasPart(c, Part::Info) && in(Part::Info));
+}
+
+// How far up the race info has to go to stay clear of the gauges, in units of a window 1080 high. S: its box in its own place. 0: it stays there, because nothing is in its
+// way or because there isn't room above: the wanted stars and the money at the top right stay free.
+constexpr float kRaceGap = 12, kRaceTop = 150;
+inline float raceLift(const Config& c, float width, const Box& s) {
+    if (!std::isfinite(s.x) || !std::isfinite(s.y) || !(s.w > 0) || !(s.h > 0)) return 0;
+    float up = 0;
+    const Part all[] = {separate(c) ? Part::Speed : Part::Both, Part::Revs, Part::Info};
+    for (int turn = 0; turn < 3; turn++)  // above one gauge there may be another
+        for (const Part part : all) {
+            if (part != all[0] && (!separate(c) || !hasPart(c, part == Part::Revs ? Part::Revs : Part::Info))) continue;
+            const Place p = gaugePlace(c, width, part);
+            const float x = static_cast<float>(p.x), y = static_cast<float>(p.y);
+            if (x + p.w > s.x && x < s.x + s.w && y + p.h > s.y - up && y < s.y - up + s.h) up = s.y + s.h - y + kRaceGap;
+        }
+    return s.y - up < kRaceTop ? 0 : up;
 }
 
 // ---------- The odometer's wheels ----------

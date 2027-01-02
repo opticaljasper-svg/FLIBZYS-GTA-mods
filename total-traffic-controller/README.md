@@ -2,7 +2,7 @@
 
 ![FLIBZY's Total Traffic Controller](thumbnail.png)
 
-**[Download 1.0.2](Total-Traffic-Controller-1.0.2.zip?raw=true)** · [What's new](CHANGELOG.md)
+**[Download 1.0.3](Total-Traffic-Controller-1.0.3.zip?raw=true)** · [What's new](CHANGELOG.md)
 
 You decide what drives around in GTA VI story mode: how busy the roads are, how much there is of each kind of vehicle, and how often you see 39 extra vehicles that the game never puts in traffic by itself.
 
@@ -19,7 +19,10 @@ You decide what drives around in GTA VI story mode: how busy the roads are, how 
 ## What you need
 
 - GTA VI 1.0.2.1, story mode, offline
-- VODKA Continued, which includes ViceHook and VISE. The row in the pause menu needs VISE 0.9.8 or newer; the shortcut works without it
+- One of these builds of the game:
+  - **VODKA Continued**, with either renderer, Native or Legacy. This is the one the mod is made on, and it includes ViceHook and VISE
+  - **Darner**, **Suspect Native** (3.3.0) or **Victory NVIDIA** (1.1.0), with [VISE](https://github.com/letilav0/VISE) added. Tested with VISE 1.2.5
+- The row in the pause menu needs VISE 0.9.8 or newer; the shortcut works without it
 - Kerosene is optional. With it, the settings also appear in its menu
 
 ## How to install
@@ -28,6 +31,8 @@ You decide what drives around in GTA VI story mode: how busy the roads are, how 
 2. Press **Windows + R**, paste `%LOCALAPPDATA%\VODKA\plugins` and press Enter.
 3. Copy `totaltrafficcontroller.asi` and `totaltrafficcontrollermenu.asi` into that folder.
 4. Start the game.
+
+**On Darner, Suspect or Victory:** install [VISE](https://github.com/letilav0/VISE) there first. Then copy the mod's files into the `plugins` folder next to VISE's own files (`vise_core.dll`), which is inside the build's `native` folder.
 
 **To remove it:** close the game and delete those two files. Your settings are in the `TotalTrafficController` folder.
 

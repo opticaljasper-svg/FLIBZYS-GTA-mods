@@ -521,6 +521,9 @@ static void panelTests() {
     CHECK(!panel::isOpen());
     ui(120), g.controls = 0, ui(3);
     CHECK(!g.controls);
+    // The d-pad first and then the stick click is the game's: it stays closed
+    combo(KEROSENE_PAD_RIGHT, KEROSENE_PAD_R3);
+    CHECK(!panel::isOpen());
     // Another mod's combo, or one of the two buttons, doesn't
     combo(KEROSENE_PAD_R3, KEROSENE_PAD_LEFT), push(KEROSENE_PAD_RIGHT), push(KEROSENE_PAD_R3);
     CHECK(!panel::isOpen());

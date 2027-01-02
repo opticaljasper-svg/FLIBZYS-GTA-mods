@@ -92,6 +92,7 @@ void Source::readFlags(Reading& r, bool extra, bool all) {
     const auto phone = [&] {
         const Ped me = extra && have(IdPhone) ? PLAYER::PLAYER_PED_ID() : Ped{};
         r.phone = me.valid() ? yes(ask<BOOL>(IdPhone, FALSE, [&] { return vh::invoke<BOOL>(kPhoneActive, me); })) : -1;
+        if (const int hand = extra ? gamemem::readPhone() : -1; r.phone != 1 && hand >= 0) r.phone = hand;  // the function stops saying so after a moment
     };
     r.cutscene = yes(ask<BOOL>(IdCutscene, FALSE, [] { return vh::invoke<BOOL>(kCutscenePlaying); }));
     r.pause = ask(IdPause, 0, [] { return vh::invoke<int>(kPauseFlags); });

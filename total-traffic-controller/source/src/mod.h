@@ -25,6 +25,13 @@ void previewShow();                         // it is put in front of the player 
 
 // What opens the panel. 0: none.
 constexpr int kDefaultKey = 0x24, kDefaultPad = 0x0088;  // Home; right stick click + d-pad right
+
+// Whether the two buttons were pressed just now. With one of the d-pad and one that isn't, the d-pad one comes last (or both at once):
+// the other way round belongs to the game, as Left and then the right stick click, which turns the page of the car's info in slow motion.
+constexpr bool pressedTogether(uint32_t two, uint32_t now, uint32_t was) {
+    const uint32_t dpad = two & 0xF, other = two & ~0xFu;
+    return two && (now & two) == two && (was & two) != two && !(dpad && other && (was & dpad));
+}
 struct Openers {
     std::atomic<int> key{kDefaultKey}, mods{0}, pad{kDefaultPad};
     std::atomic<bool> padOn{true};

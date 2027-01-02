@@ -93,7 +93,7 @@ bool open() {
     g_base = base && stamped(base) ? base : 0;
     return g_base != 0;
 }
-void close() { g_base = 0; }
+void close() { setCorner(0), g_base = 0; }
 bool ready() { return g_base != 0; }
 
 Engine readEngine() {
@@ -227,6 +227,31 @@ bool readCinema() {
 
 // The list the game shows them from: found by its name among those of its scripts, the object by its number in the table of
 // theirs, and checked by its class. VISE's source (core/src/game_ui.cpp) told where; seen in the game on 2026-12-28.
+// The phone in the player's hand: the game's list of its screens by name has the phone's own as long as it is out, in its apps too. Seen in the game on
+// 2026-12-31, three times out and away; the function 0x7030AF245D52AA90 said "no" again after a moment, with the phone still in the hand
+int readPhone() {
+    constexpr uint32_t kName = 0x5AF9E133, kClass = 0x910D6A0F;
+    const uintptr_t base = g_base;
+    uint32_t groups = 0, hash = kName;
+    uintptr_t names = 0;
+    if (!base || !get(base + 0x9E24948, groups) || !groups || groups > 4096 || (groups & (groups - 1)) || !getPointer(base + 0x9E24950, names)) return -1;
+    hash = (hash ^ hash >> 16) * 0x85EBCA6B, hash = (hash ^ hash >> 13) * 0xC2B2AE35, hash ^= hash >> 16;
+    for (uint32_t i = 0; i < std::min(groups, 16u); i++) {
+        struct { uint8_t used[16]; struct { uint32_t name, gap; uintptr_t about; uint64_t more; } entry[16]; } group;
+        static_assert(sizeof group == 0x190);
+        if (!get(names + sizeof group * static_cast<uintptr_t>((hash >> 7) + i & (groups - 1)), group)) return -1;
+        bool last = false;
+        for (int n = 0; n < 16; n++) {
+            last = last || group.used[n] == 0x80;
+            if (group.used[n] != (hash & 0x7F) || group.entry[n].name != kName) continue;
+            uint32_t type = 0;
+            return group.entry[n].about >= 0x10000 && get(group.entry[n].about + 0x4C8, type) && type == kClass ? 1 : -1;
+        }
+        if (last) return 0;
+    }
+    return -1;
+}
+
 int readNotices() {
     constexpr uint32_t kName = 0x82EA56E5, kClass = 0x16978FA7, kGroup = 0x190;
     const uintptr_t base = g_base;
@@ -256,6 +281,160 @@ int readNotices() {
         if (last) break;
     }
     return -1;
+}
+
+// ---------- The HUD's bottom right corner ----------
+// Read in the running game on 2026-12-31: a tree of parts. The corner (928 x 1009) holds one panel (864 x 953) at its bottom, with a margin of 56 below it. In a race the game works out the places
+// anew all the time, so a place that is written is gone at once. The margins are what it works them out from. The panel's own margin below counts for nothing: the corner has it
+// stand at the top (0x140591860). The corner itself stands at the bottom of its slot: a larger margin below the CORNER puts all of it higher.
+namespace {
+constexpr uintptr_t kHudRoot = 0x74E40B0, kCornerClass = 0x6312440, kPanelClass = 0x6310470;
+constexpr uint32_t kCornerName = 0x3E2D9D4B, kNotShown = 0xC00, kToPlace = 0x40;
+constexpr size_t kBelow = 0x3C, kAbove = 0x34, kOffsetY = 0xAC, kY = 0x124, kHeight = 0x11C;  // the margins; the place in the parent, and on the screen
+constexpr size_t kAlign = 0x64, kSlot = 0xA4, kSize = 0xB4;  // up and down: how it stands in its slot (2: at the bottom), how high that is, and itself
+struct Piece {
+    uint8_t all[0x178];
+    float f(size_t at) const { return in<float>(all, at); }
+    uint32_t flags() const { return in<uint32_t>(all, 0x148); }
+    uint32_t count() const { return in<uint32_t>(all, 0x16C); }
+    uintptr_t list() const { return in<uintptr_t>(all, 0x170); }
+};
+struct {
+    uintptr_t panel = 0, corner = 0;  // the ones that are moved, 0: none
+    Way way = Way::Margin;
+    float home = 0, given = 0;     // the number that is changed: as the game had it, and ours
+    float foot = 0;                // where the corner ended on the screen before
+    int undone = 0;
+    bool failed = false;
+} g_moved;
+
+bool sane(float v, float most) { return std::isfinite(v) && std::fabs(v) <= most; }
+bool firstChild(const Piece& p, uintptr_t& out) { return p.count() && p.count() <= 64 && isPointer(p.list()) && getPointer(p.list(), out); }
+bool isCorner(uintptr_t base, uintptr_t at, Piece& p) { return get(at, p) && in<uintptr_t>(p.all, 0) == base + kCornerClass && in<uint32_t>(p.all, 0x84) == kCornerName; }
+bool findCorner(uintptr_t base, Piece& corner, uintptr_t& at, Piece& panel, Piece& canvas, uintptr_t* holder = nullptr) {  // AT: of the panel, HOLDER: of the corner
+    at = base + kHudRoot;
+    uintptr_t one = 0;
+    Piece root;
+    if (!get(at, root) || !firstChild(root, at) || !get(at, root) || !firstChild(root, at) || !get(at, canvas) || !isPointer(canvas.list())) return false;
+    const uint32_t n = std::min(canvas.count(), 32u);
+    for (uint32_t i = 0; i < n; i++)
+        if (getPointer(canvas.list() + 8 * i, one) && isCorner(base, one, corner)) {
+            const auto good = [&] { return get(at, panel) && in<uintptr_t>(panel.all, 0) == base + kPanelClass && panel.f(kBelow) >= 0 && panel.f(kBelow) < 4000; };
+            if (holder) *holder = one;
+            if (!corner.count() || corner.count() > 64 || !isPointer(corner.list())) return false;
+            for (uint32_t k = 0; g_moved.panel && k < corner.count(); k++)  // ours, whatever has come beside it: it has to be able to go back
+                if (getPointer(corner.list() + 8 * k, at) && at == g_moved.panel) return good();
+            return corner.count() == 1 && getPointer(corner.list(), at) && good();
+        }
+    return false;
+}
+// What the game itself calls after such a change: it and all in it have to be placed on the screen again. Its next pass then reckons the place anew from the margins and the offset
+// (0x14530EAF0). The offset it puts back to 0 by itself, the margin stays: so the margin is the way, and only the placing was missing
+bool callGame(uintptr_t game, uintptr_t part, Way) {
+    constexpr uint8_t kPlace[] = {0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x89, 0xCE, 0xE8, 0x41, 0x00};
+    const uintptr_t at = game + 0x76BEE0;
+    uint8_t now[sizeof kPlace];
+    if (!get(at, now) || memcmp(now, kPlace, sizeof now)) return false;
+    if (!part) return true;
+    __try {
+        reinterpret_cast<void (*)(uintptr_t)>(at)(part);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+constexpr size_t numberOf(Way way) { return way == Way::Margin ? kBelow : kOffsetY; }
+// The box of all that shows, from the part's own corner. LEFT: how many pieces may still be looked at
+void boxOfAll(const Piece& p, const Piece& part, int depth, int& left, float (&box)[4]) {
+    uintptr_t kids[64];
+    const uint32_t n = p.count();
+    if (!n || n > 64) {
+        const float x = p.f(0x120) - part.f(0x120), y = p.f(0x124) - part.f(0x124), w = p.f(0x118), h = p.f(0x11C);
+        if (n || !sane(x, 9000) || !sane(y, 9000) || !sane(w, 9000) || !sane(h, 9000) || w <= 0 || h <= 0) return;  // one that has never been shown can hold anything
+        box[0] = std::min(box[0], x), box[1] = std::min(box[1], y), box[2] = std::max(box[2], x + w), box[3] = std::max(box[3], y + h);
+        return;
+    }
+    SIZE_T read = 0;
+    if (depth > 12 || !isPointer(p.list()) || !ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(p.list()), kids, n * sizeof kids[0], &read) || read != n * sizeof kids[0]) return;
+    for (uint32_t i = 0; i < n && left > 0; i++) {
+        Piece kid;
+        if (!isPointer(kids[i]) || !get(kids[i], kid)) continue;
+        left--;
+        if (!(kid.flags() & kNotShown) && kid.all[0x157]) boxOfAll(kid, part, depth + 1, left, box);
+    }
+}
+}  // namespace
+bool (*tellGame)(uintptr_t, uintptr_t, Way) = callGame;
+bool cornerMoved() { return g_moved.panel != 0; }
+bool cornerFailed() { return g_moved.failed; }
+bool cornerNumbers(CornerNumbers& n) {
+    uintptr_t at = 0;
+    Piece corner, panel, canvas;
+    if (!g_base || !findCorner(g_base, corner, at, panel, canvas)) return false;
+    return n = {corner.f(kBelow), panel.f(kOffsetY), corner.f(kHeight), panel.f(kY), corner.flags(), in<uint32_t>(corner.all, 0x14C), in<uint32_t>(corner.all, kAlign), corner.f(kOffsetY), corner.f(kSlot), corner.f(kSize), corner.f(kY)}, true;
+}
+int cornerUndone() { return g_moved.undone; }
+
+Corner readCorner() {
+    Corner c;
+    const uintptr_t base = g_base;
+    uintptr_t at = 0;
+    Piece corner, panel, canvas;
+    if (!base || !findCorner(base, corner, at, panel, canvas)) return c;
+    c.found = true;
+    c.hudW = canvas.f(0x118), c.hudH = canvas.f(kHeight);
+    if (!(c.hudW >= 600 && c.hudW <= 16000 && c.hudH >= 400 && c.hudH <= 9000) || (corner.flags() & kToPlace)) return c;
+    for (const size_t i : {kHeight, kY, size_t{0x120}}) if (!sane(corner.f(i), 16000) || !sane(panel.f(i), 16000)) return c;
+    if (corner.f(kY) + corner.f(kHeight) > c.hudH + 2) return c;  // it grew down over the screen's edge with our margin: nothing in it went up
+    // Its place has to follow from its margin as it is understood here, or else nothing is known
+    const bool byMargin = g_moved.way == Way::Margin, ours = g_moved.panel == at && std::fabs((byMargin ? corner : panel).f(numberOf(g_moved.way)) - g_moved.given) < 0.01f;
+    const float below = ours && byMargin ? g_moved.home : corner.f(kBelow), offset = ours && !byMargin ? g_moved.home : panel.f(kOffsetY), most = ours ? std::fabs(g_moved.given - g_moved.home) : 0;
+    if (in<uint32_t>(corner.all, kAlign) != 2 || !sane(below, 4000) || !sane(offset, 9000)) return c;
+    // How much higher the corner is than it would be without us: seen on the screen once it is moved, whichever way its slot grows
+    const float stands = ours && byMargin ? g_moved.foot - corner.f(kY) - corner.f(kHeight) : corner.f(kOffsetY) + corner.f(kSlot) - corner.f(kSize) - below - corner.f(kY);
+    const float went = stands + corner.f(kY) + panel.f(kAbove) + offset - panel.f(kY);                   // and with it what is in it
+    if (!(went > -2 && went < most + 2)) return c;
+    c.known = true, c.went = went;
+    if ((corner.flags() | panel.flags()) & kNotShown) return c;
+    float box[4] = {1e9f, 1e9f, -1e9f, -1e9f};
+    int left = 300;
+    if (panel.count()) boxOfAll(panel, panel, 0, left, box);
+    if (box[2] <= box[0] || box[3] <= box[1]) return c;
+    c.shown = true, c.x = panel.f(0x120) + box[0], c.y = panel.f(kY) + went + box[1], c.w = box[2] - box[0], c.h = box[3] - box[1];
+    return c;
+}
+
+bool setCorner(float up, Way way) {
+    const uintptr_t base = g_base;
+    if (!(up > 0) && !g_moved.panel) return true;
+    if (up > 0 && (g_moved.failed || !tellGame(base, 0, way))) {  // not this way: what is moved goes back
+        setCorner(0, way);
+        return false;
+    }
+    if (g_moved.panel && up > 0 && g_moved.way != way) setCorner(0, way);  // back first, the way it came
+    uintptr_t at = 0, holder = 0;
+    Piece corner, panel, canvas;
+    if (!base) return false;
+    const bool whole = findCorner(base, corner, at, panel, canvas, &holder);
+    if (!whole && (!holder || up > 0 || g_moved.way != Way::Margin)) return false;  // for a moment, maybe: where its home is isn't forgotten. The corner's margin goes back whatever is in it
+    if (!g_moved.panel) g_moved.way = way;
+    const size_t number = numberOf(g_moved.way);
+    const bool byMargin = g_moved.way == Way::Margin;
+    const uintptr_t its = byMargin ? holder : at;  // whose number it is
+    const float now = (byMargin ? corner : panel).f(number);
+    if (!sane(now, 9000)) return false;
+    if (byMargin ? g_moved.corner != holder : g_moved.panel != at) g_moved.home = g_moved.given = now, g_moved.foot = corner.f(kY) + corner.f(kHeight);  // another one than before: never touched
+    g_moved.panel = at, g_moved.corner = holder;
+    if (std::fabs(now - g_moved.given) >= 0.01f) g_moved.undone++, g_moved.home = g_moved.given = now;
+    const float want = !(up > 0) ? g_moved.home : g_moved.way == Way::Margin ? g_moved.home + up : g_moved.home - up;
+    if (std::fabs(want - now) >= 0.01f) {
+        SIZE_T wrote = 0;
+        if (!WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(its + number), &want, sizeof want, &wrote) || wrote != sizeof want) return false;
+        g_moved.given = want;
+        if (!g_moved.failed) g_moved.failed = !tellGame(base, its, g_moved.way);
+    }
+    if (!(up > 0)) g_moved.panel = g_moved.corner = 0;
+    return !g_moved.failed;
 }
 
 }  // namespace sp::gamemem
